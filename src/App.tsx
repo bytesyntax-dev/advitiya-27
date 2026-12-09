@@ -337,7 +337,7 @@ export function App() {
           <div className="preloader__count">[{String(loadPct).padStart(3, '0')}]</div>
         </div>
         <div className="preloader__bottom">
-          <span>GHOST · KRATOS · ARTHUR · LARA // MATTE EXTRACTION</span>
+          <span>GHOST · KRATOS · ARTHUR · LARA // UHD ENHANCED</span>
           <span>2026 EDITION</span>
         </div>
       </div>

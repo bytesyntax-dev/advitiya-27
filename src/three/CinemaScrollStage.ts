@@ -70,12 +70,12 @@ const VIDEO_VERTEX_SHADER = /* glsl */ `
     vUv = uv;
     vec3 pos = position;
 
-    // Pop-burst 3D radial ripple wave along Z axis when switching archetypes
+    // Pop-burst 3D radial ripple wave along Z axis when switching characters
     vec2 centered = uv - 0.5;
     float radial = length(centered);
     float shockWave = sin(radial * 15.0 - uBurstAge * 20.0) * exp(-abs(radial - uBurstAge * 0.85) * 9.0) * uBurstImpulse;
-    pos.z += shockWave * 0.45;
-    pos.xy *= 1.0 + uBurstImpulse * 0.048;
+    pos.z += shockWave * 0.42;
+    pos.xy *= 1.0 + uBurstImpulse * 0.045;
 
     // Tactile physical vertex depression on DualSense buttons & triggers
     float dPress = distance(uv, uPressUV);
@@ -83,9 +83,9 @@ const VIDEO_VERTEX_SHADER = /* glsl */ `
     vPressMask = mask * uPressStrength * uControllerMode;
     pos.z -= vPressMask * 0.125;
 
-    // Torque lever tilt across controller chassis from physical finger push
+    // Torque lever tilt across controller chassis from physical push
     vec2 leverArm = uPressUV - vec2(0.5);
-    pos.z -= dot(centered, leverArm) * (uPressStrength * uControllerMode * 0.15);
+    pos.z -= dot(centered, leverArm) * (uPressStrength * uControllerMode * 0.14);
 
     gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
   }
@@ -109,6 +109,22 @@ const VIDEO_FRAGMENT_SHADER = /* glsl */ `
   varying vec2 vUv;
   varying float vPressMask;
 
+  vec3 sampleCAS(vec2 uv) {
+    vec2 texel = vec2(1.0 / 3840.0, 1.0 / 2160.0);
+    vec3 c = texture2D(uVideoTex, uv).rgb;
+    vec3 n = texture2D(uVideoTex, clamp(uv + vec2(0.0, texel.y), 0.001, 0.999)).rgb;
+    vec3 s = texture2D(uVideoTex, clamp(uv - vec2(0.0, texel.y), 0.001, 0.999)).rgb;
+    vec3 e = texture2D(uVideoTex, clamp(uv + vec2(texel.x, 0.0), 0.001, 0.999)).rgb;
+    vec3 w = texture2D(uVideoTex, clamp(uv - vec2(texel.x, 0.0), 0.001, 0.999)).rgb;
+
+    // Local Contrast Adaptive Sharpening with clamping to prevent halo artifacts
+    vec3 minC = min(c, min(min(n, s), min(e, w)));
+    vec3 maxC = max(c, max(max(n, s), max(e, w)));
+    vec3 avg = (n + s + e + w) * 0.25;
+    vec3 sharpened = c + (c - avg) * 0.42;
+    return clamp(sharpened, minC * 0.96, maxC * 1.04);
+  }
+
   void main() {
     vec2 sampleUv = vUv;
 
@@ -125,35 +141,26 @@ const VIDEO_FRAGMENT_SHADER = /* glsl */ `
       sampleUv -= toCenter * (vPressMask * 0.06);
     }
 
-    // Stacked 1280x1440 layout:
-    // Top half (UV y: 0.502..0.998) = Healed full-color character + couch + controller
-    // Bottom half (UV y: 0.002..0.498) = Vision AI segmentation matte
-    float safeU = clamp(sampleUv.x, 0.002, 0.998);
-    float safeV = clamp(sampleUv.y, 0.0, 1.0);
-    vec2 colorUv = vec2(safeU, 0.502 + safeV * 0.496);
-    vec2 matteUv = vec2(safeU, 0.002 + safeV * 0.496);
-
     vec3 fgRgb;
     if (uBurstImpulse > 0.01) {
       vec2 dir = normalize(vUv - 0.5 + 1e-4);
-      float shift = uBurstImpulse * 0.014;
-      float r = texture2D(uVideoTex, clamp(colorUv + vec2(dir.x, dir.y * 0.5) * shift, vec2(0.002, 0.502), vec2(0.998, 0.998))).r;
-      float g = texture2D(uVideoTex, colorUv).g;
-      float b = texture2D(uVideoTex, clamp(colorUv - vec2(dir.x, dir.y * 0.5) * shift, vec2(0.002, 0.502), vec2(0.998, 0.998))).b;
+      float shift = uBurstImpulse * 0.012;
+      float r = texture2D(uVideoTex, clamp(sampleUv + dir * shift, 0.001, 0.999)).r;
+      float g = sampleCAS(clamp(sampleUv, 0.001, 0.999)).g;
+      float b = texture2D(uVideoTex, clamp(sampleUv - dir * shift, 0.001, 0.999)).b;
       fgRgb = vec3(r, g, b);
     } else {
-      fgRgb = texture2D(uVideoTex, colorUv).rgb;
+      fgRgb = sampleCAS(clamp(sampleUv, 0.001, 0.999));
     }
 
-    float rawMatte = texture2D(uVideoTex, matteUv).r;
-    float alpha = smoothstep(0.10, 0.84, rawMatte);
+    // Gentle optical vignette & perimeter melt into deep theme-tinted canvas (zero hard rectangular edge, zero bg flicker)
+    float edgeX = smoothstep(0.0, 0.075, vUv.x) * smoothstep(1.0, 0.925, vUv.x);
+    float edgeY = smoothstep(0.0, 0.075, vUv.y) * smoothstep(1.0, 0.925, vUv.y);
+    float perimeterBlend = edgeX * edgeY;
 
-    // Subtle edge spill guard so dark anti-aliased silhouettes don't carry muddy room halo against bright accents
-    float edgeBand = alpha * (1.0 - alpha) * 4.0;
-    vec3 rimMix = mix(fgRgb, mix(fgRgb, uUiAccent, 0.22), edgeBand * 0.55);
-
-    // Crisp exposure polish keeping character skin/leather/controller vivid
-    vec3 finalRgb = pow(max(rimMix, vec3(0.0)), vec3(0.97)) * 1.04;
+    // Subtle rich tonal polish
+    vec3 litRgb = pow(max(fgRgb, vec3(0.0)), vec3(0.98)) * 1.02;
+    vec3 finalRgb = mix(uBgAccent, litRgb, perimeterBlend);
 
     // Tactile pressed button cavity shadow & rim feedback on DualSense
     if (uControllerMode > 0.15 && uPressStrength > 0.005) {
@@ -165,7 +172,7 @@ const VIDEO_FRAGMENT_SHADER = /* glsl */ `
       finalRgb += uUiAccent * rimRing * uPressStrength * 0.55;
     }
 
-    // Subtle Screenagers reticle highlight when hovering a DualSense button
+    // Screenagers reticle highlight when hovering a DualSense button
     if (uControllerMode > 0.5 && uHoverActive > 0.01) {
       float dH = length((vUv - uHoverUV) * vec2(1.0, 0.5625));
       float rH = uHoverRadius * 0.72;
@@ -173,13 +180,10 @@ const VIDEO_FRAGMENT_SHADER = /* glsl */ `
       finalRgb += uUiAccent * hoverRing * uHoverActive * 0.38;
     }
 
-    // Brief highlight flash during Pop-Burst frames
-    finalRgb += uUiAccent * (uBurstImpulse * 0.18 * alpha);
+    // Brief sheen pulse during Pop-Burst switch
+    finalRgb += uUiAccent * (uBurstImpulse * 0.14 * perimeterBlend);
 
-    // Discard zero-alpha pixels cleanly so pure solid uBgAccent + geometric chamber ring show cleanly behind
-    if (alpha < 0.01) discard;
-
-    gl_FragColor = vec4(finalRgb, alpha);
+    gl_FragColor = vec4(finalRgb, 1.0);
   }
 `;
 
@@ -200,12 +204,10 @@ export class CinemaScrollStage {
   private videoMesh!: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private videoUniforms!: Record<string, THREE.IUniform>;
 
-  // Subtle architectural chamber reticle dial behind cutout on pure accent backdrop
   private dialGroup = new THREE.Group();
   private dialRingMat!: THREE.MeshBasicMaterial;
   private dialTickMat!: THREE.LineBasicMaterial;
 
-  // Pop-Burst 3D Particles + Dual Shockwave Rings
   private burstPoints!: THREE.Points;
   private burstPointsGeo!: THREE.BufferGeometry;
   private burstPointsMat!: THREE.PointsMaterial;
@@ -320,7 +322,6 @@ export class CinemaScrollStage {
   }
 
   private reportProgress(): void {
-    // Prioritize primary character ready state so preloader stays snappy while remaining 3 cache in parallel
     const readyCount = this.videoReady.filter(Boolean).length;
     const primaryReady = this.videoReady[0] ? 0.65 : 0.15;
     const ratio = Math.min(1, primaryReady + (readyCount / CHARACTERS.length) * 0.35);
@@ -353,8 +354,7 @@ export class CinemaScrollStage {
       vertexShader: VIDEO_VERTEX_SHADER,
       fragmentShader: VIDEO_FRAGMENT_SHADER,
       uniforms: this.videoUniforms,
-      transparent: true,
-      depthWrite: false,
+      depthWrite: true,
     });
 
     this.videoMesh = new THREE.Mesh(geometry, material);
@@ -363,12 +363,11 @@ export class CinemaScrollStage {
   }
 
   private createChamberDial(): void {
-    // Minimal Screenagers architectural circular radar reticle behind extracted subject on pure solid bg
-    const ringGeo = new THREE.RingGeometry(1.78, 1.792, 128);
+    const ringGeo = new THREE.RingGeometry(2.15, 2.162, 128);
     this.dialRingMat = new THREE.MeshBasicMaterial({
       color: new THREE.Color('#ffffff'),
       transparent: true,
-      opacity: 0.12,
+      opacity: 0.11,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
@@ -380,8 +379,8 @@ export class CinemaScrollStage {
     const tickCount = 60;
     for (let i = 0; i < tickCount; i++) {
       const a = (i / tickCount) * Math.PI * 2;
-      const rIn = i % 5 === 0 ? 1.84 : 1.87;
-      const rOut = 1.94;
+      const rIn = i % 5 === 0 ? 2.20 : 2.23;
+      const rOut = 2.30;
       tickPositions.push(Math.cos(a) * rIn, Math.sin(a) * rIn, -1.2);
       tickPositions.push(Math.cos(a) * rOut, Math.sin(a) * rOut, -1.2);
     }
@@ -390,7 +389,7 @@ export class CinemaScrollStage {
     this.dialTickMat = new THREE.LineBasicMaterial({
       color: new THREE.Color('#ffffff'),
       transparent: true,
-      opacity: 0.15,
+      opacity: 0.14,
       depthWrite: false,
     });
     const ticks = new THREE.LineSegments(tickGeo, this.dialTickMat);
@@ -651,14 +650,14 @@ export class CinemaScrollStage {
     const visibleHeight = 2 * Math.tan(vFovRad / 2) * this.camera.position.z;
     const visibleWidth = visibleHeight * aspect;
 
-    // Fill vertical viewport cleanly on landscape so waist/couch edges anchor seamlessly at bottom: 0
+    // Zoomed-out contain framing (~78% viewport width, <= 76% viewport height) so zero shoulder/couch/controller edges ever crop
     const videoAspect = 16 / 9;
-    let planeH = visibleHeight * 0.99;
-    let planeW = planeH * videoAspect;
+    let planeW = visibleWidth * 0.78;
+    let planeH = planeW / videoAspect;
 
-    if (aspect < 1.15) {
-      planeW = visibleWidth * 1.25;
-      planeH = planeW / videoAspect;
+    if (planeH > visibleHeight * 0.76) {
+      planeH = visibleHeight * 0.76;
+      planeW = planeH * videoAspect;
     }
 
     const scale = planeW / 16;
@@ -745,7 +744,6 @@ export class CinemaScrollStage {
     this.videoUniforms.uBgAccent.value.copy(this.bgAccentCurrent);
     this.videoUniforms.uUiAccent.value.copy(this.uiAccentCurrent);
 
-    // Sync active stacked VideoTexture with scroll position
     const activeVideo = this.videos[this.activeCharIndex];
     const activeTex = this.videoTextures[this.activeCharIndex];
     const duration =
@@ -789,11 +787,9 @@ export class CinemaScrollStage {
     this.videoUniforms.uStickActive.value =
       this.pressedHotspot?.isStick || this.hoveredHotspot?.isStick ? 1 : 0;
 
-    // Architectural Screenagers radar dial behind cutout rotates gently with time + scroll
     this.dialGroup.rotation.z = elapsed * 0.025 + this.smoothScroll * 1.4;
     this.dialTickMat.color.copy(this.uiAccentCurrent);
 
-    // Subtle parallax tightening when directly pressing controller
     const parallaxGain = 1 - controllerMode * 0.80;
     const camX = this.pointerNdc.x * 0.14 * parallaxGain;
     const camY = this.pointerNdc.y * 0.09 * parallaxGain;

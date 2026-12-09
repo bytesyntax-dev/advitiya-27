@@ -942,8 +942,8 @@ button {
 /* Screenagers Horizontal Marquee Band during Descent */
 .marquee-band {
   position: fixed;
-  left: 28px;
-  right: 28px;
+  left: clamp(190px, 18vw, 250px);
+  right: clamp(190px, 18vw, 250px);
   bottom: 64px;
   z-index: 22;
   height: 30px;
@@ -951,8 +951,8 @@ button {
   border-top: 1px solid rgba(244, 244, 246, 0.22);
   border-bottom: 1px solid rgba(244, 244, 246, 0.22);
   background: rgba(6, 8, 12, 0.65);
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 6% 94%, transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 6% 94%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8% 92%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 8% 92%, transparent);
   pointer-events: none;
   display: flex;
   align-items: center;
