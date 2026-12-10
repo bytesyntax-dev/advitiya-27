@@ -3,83 +3,93 @@ export interface FestPageDef {
   title: string;
   hotspotId: string;
   buttonLabel: string;
-  hoverPrompt: string;
+  pressLabel: string;
 }
 
 export const FEST_PAGES: FestPageDef[] = [
   {
     slug: 'events',
-    title: 'EVENTS',
+    title: 'Events',
     hotspotId: 'TOUCHPAD',
-    buttonLabel: 'TOUCHPAD',
-    hoverPrompt: 'GO TO EVENTS PAGE',
+    buttonLabel: 'Touchpad',
+    pressLabel: 'Press Touchpad',
   },
   {
     slug: 'workshops',
-    title: 'WORKSHOPS',
-    hotspotId: 'R1',
-    buttonLabel: 'R1',
-    hoverPrompt: 'GO TO WORKSHOPS PAGE',
+    title: 'Workshops & Guests',
+    hotspotId: 'ACTION',
+    buttonLabel: 'Right Buttons',
+    pressLabel: 'Press Triangle / Circle',
   },
   {
-    slug: 'prefest',
-    title: 'PREFEST',
-    hotspotId: 'L1',
-    buttonLabel: 'L1',
-    hoverPrompt: 'GO TO PREFEST PAGE',
+    slug: 'merchandise',
+    title: 'Merch',
+    hotspotId: 'DPAD',
+    buttonLabel: 'D-Pad',
+    pressLabel: 'Press D-Pad',
+  },
+  {
+    slug: 'accommodation',
+    title: 'Accommodation',
+    hotspotId: 'R1',
+    buttonLabel: 'R1',
+    pressLabel: 'Press R1',
   },
   {
     slug: 'ca',
     title: 'CA',
-    hotspotId: 'D_LEFT',
-    buttonLabel: 'D-PAD LEFT',
-    hoverPrompt: 'GO TO CA PAGE',
+    hotspotId: 'L3',
+    buttonLabel: 'L3 Stick',
+    pressLabel: 'Press L3 Stick',
   },
   {
     slug: 'our-team',
-    title: 'OUR TEAM',
-    hotspotId: 'L3',
-    buttonLabel: 'L3 STICK',
-    hoverPrompt: 'GO TO OUR TEAM PAGE',
-  },
-  {
-    slug: 'merchandise',
-    title: 'MERCHANDISE',
-    hotspotId: 'D_RIGHT',
-    buttonLabel: 'D-PAD RIGHT',
-    hoverPrompt: 'GO TO MERCHANDISE PAGE',
-  },
-  {
-    slug: 'accommodation',
-    title: 'ACCOMMODATION',
-    hotspotId: 'D_DOWN',
-    buttonLabel: 'D-PAD DOWN',
-    hoverPrompt: 'GO TO ACCOMMODATION PAGE',
+    title: 'Our Team',
+    hotspotId: 'R3',
+    buttonLabel: 'R3 Stick',
+    pressLabel: 'Press R3 Stick',
   },
   {
     slug: 'contact-us',
-    title: 'CONTACT US',
-    hotspotId: 'R3',
-    buttonLabel: 'R3 STICK',
-    hoverPrompt: 'GO TO CONTACT US PAGE',
+    title: 'Contact Us',
+    hotspotId: 'L1',
+    buttonLabel: 'L1',
+    pressLabel: 'Press L1',
   },
 ];
 
-const EXTRA_HOTSPOT_TO_SLUG: Record<string, string> = {
-  D_UP: 'events',
-  TRIANGLE: 'events',
-  CIRCLE: 'events',
-  CROSS: 'events',
-  SQUARE: 'workshops',
-  PS5: 'our-team',
+const HOTSPOT_DETAILS: Record<
+  string,
+  { slug: string; pressLabel: string }
+> = {
+  L1: { slug: 'contact-us', pressLabel: 'Press L1' },
+  R1: { slug: 'accommodation', pressLabel: 'Press R1' },
+  TOUCHPAD: { slug: 'events', pressLabel: 'Press Touchpad' },
+  DPAD: { slug: 'merchandise', pressLabel: 'Press D-Pad' },
+  D_UP: { slug: 'merchandise', pressLabel: 'Press D-Pad Up' },
+  D_DOWN: { slug: 'merchandise', pressLabel: 'Press D-Pad Down' },
+  D_LEFT: { slug: 'merchandise', pressLabel: 'Press D-Pad Left' },
+  D_RIGHT: { slug: 'merchandise', pressLabel: 'Press D-Pad Right' },
+  ACTION: { slug: 'workshops', pressLabel: 'Press Triangle / Circle' },
+  TRIANGLE: { slug: 'workshops', pressLabel: 'Press Triangle' },
+  CIRCLE: { slug: 'workshops', pressLabel: 'Press Circle' },
+  CROSS: { slug: 'workshops', pressLabel: 'Press Cross' },
+  SQUARE: { slug: 'workshops', pressLabel: 'Press Square' },
+  L3: { slug: 'ca', pressLabel: 'Press L3 Stick' },
+  R3: { slug: 'our-team', pressLabel: 'Press R3 Stick' },
 };
 
 export function getPageByHotspotId(hotspotId: string): FestPageDef | null {
   const direct = FEST_PAGES.find((p) => p.hotspotId === hotspotId);
   if (direct) return direct;
-  const fallbackSlug = EXTRA_HOTSPOT_TO_SLUG[hotspotId];
-  if (!fallbackSlug) return null;
-  return FEST_PAGES.find((p) => p.slug === fallbackSlug) ?? null;
+  const mapping = HOTSPOT_DETAILS[hotspotId];
+  if (!mapping) return null;
+  const base = FEST_PAGES.find((p) => p.slug === mapping.slug);
+  if (!base) return null;
+  return {
+    ...base,
+    pressLabel: mapping.pressLabel,
+  };
 }
 
 export function getPageBySlug(slug: string): FestPageDef | null {

@@ -10,7 +10,7 @@ import { ContactUsPage } from './components/ContactUsPage';
 import { AccommodationPage } from './components/AccommodationPage';
 import { WorkshopsPage } from './components/WorkshopsPage';
 import { CAPage } from './components/CAPage';
-import { CHAPTER_MARKS, CHARACTERS, ControllerMapping } from './data/characters';
+import { CHAPTER_MARKS, CHARACTERS } from './data/characters';
 import { getPageByHotspotId, getPageBySlug } from './data/pages';
 import {
   ButtonScreenAnchor,
@@ -53,12 +53,11 @@ export function App() {
   const [activeCharIdx, setActiveCharIdx] = useState(0);
   const activeCharIdxRef = useRef(0);
   const [scrollProgress, setScrollProgress] = useState(0);
-  const [frameLabel, setFrameLabel] = useState('000 / 240');
+  const [frameLabel, setFrameLabel] = useState('000 / 480');
 
   const [hoveredHotspot, setHoveredHotspot] = useState<ControllerHotspot | null>(null);
   const [hoveredHotspotPos, setHoveredHotspotPos] = useState<{ x: number; y: number } | null>(null);
   const [buttonAnchors, setButtonAnchors] = useState<ButtonScreenAnchor[]>([]);
-  const [pressedControlId, setPressedControlId] = useState<string | null>(null);
   const [isHoveringSubject, setIsHoveringSubject] = useState(false);
   const [activePageSlug, setActivePageSlug] = useState<string | null>(() => {
     const slug = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
@@ -229,15 +228,15 @@ export function App() {
         switchCharacter();
       },
       onControllerPress: (hs) => {
-        setPressedControlId(hs.id);
         const targetPage = getPageByHotspotId(hs.id);
         if (targetPage) {
           openPageRef.current(targetPage.slug);
         }
       },
       onTelemetry: (t: StageTelemetry) => {
-        const frameNum = Math.min(240, Math.max(0, Math.round((t.scrollProgress / 0.94) * 240)));
-        setFrameLabel(`${String(frameNum).padStart(3, '0')} / 240`);
+        setScrollProgress((prev) => (Math.abs(prev - t.scrollProgress) < 0.0005 ? prev : t.scrollProgress));
+        const frameNum = Math.min(480, Math.max(0, Math.round((t.scrollProgress / 0.83) * 480)));
+        setFrameLabel(`${String(frameNum).padStart(3, '0')} / 480`);
         setHoveredHotspot((prev) => (prev?.id === t.hoveredHotspot?.id ? prev : t.hoveredHotspot));
         setHoveredHotspotPos((prev) => {
           const next = t.hoveredHotspotScreen;
@@ -280,7 +279,6 @@ export function App() {
       document.documentElement.style.setProperty('--vel-ca', velCa.toFixed(3));
 
       stage.setScroll(ratio);
-      setScrollProgress(ratio);
       ScrollTrigger.update();
     };
 
@@ -373,7 +371,7 @@ export function App() {
     };
   }, []);
 
-  const handleJumpToSection = useCallback((progress: number, hotspotId?: string) => {
+  const handleJumpToSection = useCallback((progress: number) => {
     const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
     const targetY = progress * maxScroll;
 
@@ -382,22 +380,18 @@ export function App() {
     } else {
       window.scrollTo({ top: targetY, behavior: 'smooth' });
     }
-
-    if (hotspotId) {
-      setPressedControlId(hotspotId);
-    }
   }, []);
 
-  const heroOpacity = useMemo(() => computeBandOpacity(scrollProgress, -0.1, 0.0, 0.18, 0.25), [scrollProgress]);
-  const aboutOpacity = useMemo(() => computeBandOpacity(scrollProgress, 0.20, 0.28, 0.47, 0.54), [scrollProgress]);
-  const tracksOpacity = useMemo(() => computeBandOpacity(scrollProgress, 0.50, 0.57, 0.77, 0.84), [scrollProgress]);
-  const controllerOpacity = useMemo(() => computeBandOpacity(scrollProgress, 0.80, 0.87, 1.1, 1.2), [scrollProgress]);
-  const marqueeOpacity = useMemo(() => computeBandOpacity(scrollProgress, 0.16, 0.26, 0.75, 0.83), [scrollProgress]);
+  const heroOpacity = useMemo(() => computeBandOpacity(scrollProgress, -0.05, 0.0, 0.16, 0.24), [scrollProgress]);
+  const aboutOpacity = useMemo(() => computeBandOpacity(scrollProgress, 0.19, 0.27, 0.45, 0.53), [scrollProgress]);
+  const tracksOpacity = useMemo(() => computeBandOpacity(scrollProgress, 0.49, 0.57, 0.73, 0.80), [scrollProgress]);
+  const controllerOpacity = useMemo(() => computeBandOpacity(scrollProgress, 0.84, 0.91, 1.1, 1.2), [scrollProgress]);
+  const marqueeOpacity = useMemo(() => computeBandOpacity(scrollProgress, 0.14, 0.24, 0.72, 0.80), [scrollProgress]);
 
   const activeChapter = useMemo(() => {
-    if (scrollProgress >= 0.80) return 3;
-    if (scrollProgress >= 0.52) return 2;
-    if (scrollProgress >= 0.22) return 1;
+    if (scrollProgress >= 0.84) return 3;
+    if (scrollProgress >= 0.50) return 2;
+    if (scrollProgress >= 0.21) return 1;
     return 0;
   }, [scrollProgress]);
 
@@ -407,11 +401,6 @@ export function App() {
     }
     return 'CHAMBER FLOOR // DECK ACTIVE';
   }, [activeChapter]);
-
-  const activeMapping: ControllerMapping | null = useMemo(() => {
-    if (!pressedControlId) return null;
-    return activeCharacter.controllerSection.mappings[pressedControlId] ?? null;
-  }, [activeCharacter, pressedControlId]);
 
   const hoveredPage = useMemo(() => {
     if (!hoveredHotspot) return null;
@@ -491,7 +480,7 @@ export function App() {
         className={`chapter-panel ${heroOpacity > 0.02 ? 'is-visible' : ''}`}
         style={{
           opacity: heroOpacity,
-          transform: `translate3d(0, ${(1 - heroOpacity) * 16}px, 0)`,
+          transform: `translate3d(0, ${(1 - heroOpacity) * 16}px, 0) scale(${(0.985 + heroOpacity * 0.015).toFixed(4)})`,
         }}
         aria-label="Hero Overview"
       >
@@ -533,7 +522,7 @@ export function App() {
         className={`chapter-panel ${aboutOpacity > 0.02 ? 'is-visible' : ''}`}
         style={{
           opacity: aboutOpacity,
-          transform: `translate3d(0, ${(1 - aboutOpacity) * 20}px, 0)`,
+          transform: `translate3d(0, ${(1 - aboutOpacity) * 20}px, 0) scale(${(0.985 + aboutOpacity * 0.015).toFixed(4)})`,
         }}
         aria-label="About the Fest"
       >
@@ -576,7 +565,7 @@ export function App() {
         className={`chapter-panel ${tracksOpacity > 0.02 ? 'is-visible' : ''}`}
         style={{
           opacity: tracksOpacity,
-          transform: `translate3d(0, ${(1 - tracksOpacity) * 20}px, 0)`,
+          transform: `translate3d(0, ${(1 - tracksOpacity) * 20}px, 0) scale(${(0.985 + tracksOpacity * 0.015).toFixed(4)})`,
         }}
         aria-label="Festival Tracks and Workshops"
       >
@@ -635,7 +624,7 @@ export function App() {
         className={`chapter-panel ${controllerOpacity > 0.02 ? 'is-visible' : ''}`}
         style={{
           opacity: controllerOpacity,
-          transform: `translate3d(0, ${(1 - controllerOpacity) * 16}px, 0)`,
+          transform: `translate3d(0, ${(1 - controllerOpacity) * 16}px, 0) scale(${(0.985 + controllerOpacity * 0.015).toFixed(4)})`,
         }}
         aria-label="Controller Command Surface"
       >
@@ -654,34 +643,6 @@ export function App() {
           </div>
 
           <div className="controller-hud__bottom" data-pop>
-            <div className="telemetry-card sw-track">
-              <span className="sw-track-handle is-1" />
-              <span className="sw-track-handle is-2" />
-              <span className="sw-track-handle is-3" />
-              <span className="sw-track-handle is-4" />
-              <div className="sw-track-tag">
-                {hoveredPage
-                  ? `${hoveredPage.buttonLabel} // ${hoveredPage.title}`
-                  : activeMapping
-                    ? `${activeMapping.buttonId} // ${activeMapping.festModule}`
-                    : 'HARDWARE TELEMETRY // READY'}
-              </div>
-              <div className="track-row__title">
-                {hoveredPage
-                  ? hoveredPage.hoverPrompt
-                  : activeMapping
-                    ? activeMapping.actionTitle
-                    : 'HOVER OR CLICK ANY DUALSENSE BUTTON'}
-              </div>
-              <p className="body-copy">
-                {hoveredPage
-                  ? `Click ${hoveredPage.buttonLabel} to open the ${hoveredPage.title} page.`
-                  : activeMapping
-                    ? activeMapping.summary
-                    : activeCharacter.controllerSection.defaultPrompt}
-              </p>
-            </div>
-
             <div className="controller-instruction">
               {activeCharacter.controllerSection.instruction}
             </div>
@@ -722,88 +683,59 @@ export function App() {
       {/* Smooth Vertical Scroll Track */}
       <main ref={scrollTrackRef} className="scroll-experience" />
 
-      {/* Pulsing Neon Target Rings on the 8 Clickable PS5 Buttons */}
+      {/* Normal Small Non-Blinking Dots across all 13 Individual PS5 DualSense Controls */}
       {buttonAnchors.length > 0 && !activePage
         ? buttonAnchors.map((anchor) => {
             const isHovered = hoveredHotspot?.id === anchor.id;
             return (
               <div
                 key={anchor.id}
+                data-hotspot={anchor.id}
                 aria-hidden="true"
-                className={`ps-target-ring ${isHovered ? 'is-hovered' : ''}`}
+                className={`ps-blinking-dot ${isHovered ? 'is-hovered' : ''}`}
                 style={{ left: anchor.x, top: anchor.y }}
               >
-                <span className="ps-target-ring__pulse" />
-                <span className="ps-target-ring__core" />
+                <span className="ps-blinking-dot__core" />
               </div>
             );
           })
         : null}
 
-      {/* Anchored Button Callout Next to Hovered PS5 Control */}
-      {hoveredHotspot && hoveredPage && hoveredHotspotPos && !activePage ? (
-        <div
-          aria-hidden="true"
-          style={{
-            position: 'fixed',
-            left: hoveredHotspotPos.x,
-            top: hoveredHotspotPos.y,
-            zIndex: 50,
-            pointerEvents: 'none',
-            transform:
-              hoveredHotspotPos.x > window.innerWidth * 0.62
-                ? 'translate(calc(-100% - 14px), -50%)'
-                : 'translate(14px, -50%)',
-          }}
-        >
+      {/* Short Line-Morph Hover Callout anchored to Hovered 3D Control */}
+      {hoveredHotspot && hoveredPage && hoveredHotspotPos && !activePage ? (() => {
+        const alignLeft = hoveredHotspotPos.x < window.innerWidth * 0.45;
+        return (
           <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '7px 12px',
-              background: 'rgba(6, 9, 14, 0.92)',
-              border: '1px solid var(--ui-accent)',
-              boxShadow: '0 0 18px rgba(144, 218, 255, 0.25)',
-              backdropFilter: 'blur(8px)',
-              whiteSpace: 'nowrap',
-            }}
+            key={hoveredHotspot.id}
+            aria-hidden="true"
+            className={`ps-line-morph ${alignLeft ? 'is-left' : ''}`}
+            style={{ left: hoveredHotspotPos.x, top: hoveredHotspotPos.y }}
           >
-            <span
+            <svg
+              className="ps-line-morph__svg"
+              width="70"
+              height="40"
               style={{
-                width: '6px',
-                height: '6px',
-                background: 'var(--ui-accent)',
-                boxShadow: '0 0 8px var(--ui-accent)',
-                flexShrink: 0,
-              }}
-            />
-            <span
-              style={{
-                fontFamily: 'var(--font-telemetry)',
-                fontSize: '10px',
-                letterSpacing: '0.08em',
-                color: 'var(--ui-accent)',
-                textTransform: 'uppercase',
+                left: alignLeft ? -56 : 0,
+                top: -28,
               }}
             >
-              {hoveredPage.buttonLabel}
-            </span>
-            <span
-              style={{
-                fontFamily: 'var(--font-tech)',
-                fontSize: '11px',
-                fontWeight: 700,
-                letterSpacing: '0.08em',
-                color: '#f4f4f6',
-                textTransform: 'uppercase',
-              }}
+              <path
+                className="ps-line-morph__path"
+                d={alignLeft ? 'M 56 28 L 36 8 L 0 8' : 'M 0 28 L 20 8 L 56 8'}
+              />
+            </svg>
+
+            <div
+              className="ps-line-morph__card"
+              style={alignLeft ? { right: 56 } : { left: 56 }}
             >
-              {hoveredPage.hoverPrompt} &rarr;
-            </span>
+              <span className="ps-line-morph__press">{hoveredPage.pressLabel}</span>
+              <span className="ps-line-morph__page">{hoveredPage.title}</span>
+            </div>
           </div>
-        </div>
-      ) : null}
+        );
+      })() : null}
 
       {/* Destination Page Overlay (Events, Merchandise, Contact Us, Accommodation, Workshops, or Coming Soon) */}
       {activePage ? (

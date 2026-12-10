@@ -1,8 +1,8 @@
 :root {
-  --font-display: "Unbounded", "Orbitron", sans-serif;
-  --font-tech: "Orbitron", "Unbounded", sans-serif;
-  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
-  --font-telemetry: "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "Unbounded", "Space Grotesk", sans-serif;
+  --font-tech: "Space Grotesk", "Plus Jakarta Sans", sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+  --font-telemetry: "Space Grotesk", "Plus Jakarta Sans", sans-serif;
 
   --bg-accent: #235584;
   --ui-accent: #90daff;
@@ -954,11 +954,11 @@ button {
   transform: rotate(180deg);
 }
 
-/* Pulsing Neon Target Rings on the 8 Clickable PS5 Controller Buttons */
-.ps-target-ring {
+/* Clean Small Non-Blinking Circular Dots across all 13 PS5 DualSense Controls */
+.ps-blinking-dot {
   position: fixed;
-  width: 22px;
-  height: 22px;
+  width: 10px;
+  height: 10px;
   transform: translate(-50%, -50%);
   z-index: 44;
   pointer-events: none;
@@ -967,46 +967,114 @@ button {
   justify-content: center;
 }
 
-.ps-target-ring__core {
-  width: 6px;
-  height: 6px;
+.ps-blinking-dot__core {
+  width: 5px;
+  height: 5px;
   border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-accent) 76%, #0052cc);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.22s ease;
+}
+
+.ps-blinking-dot.is-hovered .ps-blinking-dot__core {
+  transform: scale(1.65);
   background: var(--ui-accent);
-  box-shadow: 0 0 10px var(--ui-accent);
-  transition: transform 0.2s ease, background-color 0.2s ease;
 }
 
-.ps-target-ring__pulse {
+/* Short Line-Morph Hover Callout anchored from Blinking Dot */
+.ps-line-morph {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+}
+
+.ps-line-morph__svg {
   position: absolute;
-  inset: 0;
-  border-radius: 999px;
-  border: 1px solid var(--ui-accent);
-  opacity: 0.7;
-  animation: psTargetPulse 2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
 }
 
-.ps-target-ring.is-hovered .ps-target-ring__core {
-  transform: scale(1.45);
-  background: #f4f4f6;
+.ps-line-morph__path {
+  fill: none;
+  stroke: var(--ui-accent);
+  stroke-width: 1.5;
+  stroke-linecap: square;
+  stroke-dasharray: 96;
+  stroke-dashoffset: 96;
+  animation: psLineDraw 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-.ps-target-ring.is-hovered .ps-target-ring__pulse {
-  border-width: 1.5px;
-  opacity: 1;
+.ps-line-morph__card {
+  position: absolute;
+  top: -20px;
+  padding: 8px 14px;
+  background: rgba(7, 10, 15, 0.9);
+  border: 1px solid rgba(244, 244, 246, 0.2);
+  border-left: 2px solid var(--ui-accent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  white-space: nowrap;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transform: translateY(-50%);
+  opacity: 0;
+  clip-path: inset(0 100% 0 0);
+  animation: psCardMorphRight 0.3s 0.06s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-@keyframes psTargetPulse {
-  0% {
-    transform: scale(0.65);
-    opacity: 0.85;
+.ps-line-morph.is-left .ps-line-morph__card {
+  border-left: 1px solid rgba(244, 244, 246, 0.2);
+  border-right: 2px solid var(--ui-accent);
+  text-align: right;
+  clip-path: inset(0 0 0 100%);
+  animation: psCardMorphLeft 0.3s 0.06s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ps-line-morph__press {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--ui-accent);
+  line-height: 1.2;
+}
+
+.ps-line-morph__page {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #f4f4f6;
+  line-height: 1.2;
+}
+
+@keyframes psLineDraw {
+  to {
+    stroke-dashoffset: 0;
   }
-  70% {
-    transform: scale(1.65);
+}
+
+@keyframes psCardMorphRight {
+  from {
     opacity: 0;
+    clip-path: inset(0 100% 0 0);
   }
-  100% {
-    transform: scale(1.65);
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes psCardMorphLeft {
+  from {
     opacity: 0;
+    clip-path: inset(0 0 0 100%);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
   }
 }
 
@@ -1396,7 +1464,7 @@ button {
 
 .controller-hud__bottom {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: flex-end;
   gap: 20px;
 }
