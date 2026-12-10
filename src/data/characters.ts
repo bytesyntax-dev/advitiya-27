@@ -67,7 +67,7 @@ export interface CharacterProfile {
 }
 
 export const CHAPTER_MARKS = [
-  { roman: '01', label: 'SUBJECT LOCK', elevation: 'RF // +25.0 M', progress: 0.0 },
+  { roman: '01', label: 'ARCADE ARENA', elevation: 'RF // +25.0 M', progress: 0.0 },
   { roman: '02', label: 'ABOUT FEST', elevation: 'OR // +16.0 M', progress: 0.34 },
   { roman: '03', label: 'FEST TRACKS', elevation: 'L02 // +08.0 M', progress: 0.65 },
   { roman: '04', label: 'COMMAND DECK', elevation: 'FL // +00.0 M', progress: 0.96 },

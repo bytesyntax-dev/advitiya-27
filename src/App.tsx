@@ -3,8 +3,21 @@ import Lenis from 'lenis';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Navbar } from './components/Navbar';
+import { ComingSoonPage } from './components/ComingSoonPage';
+import { EventsPage } from './components/EventsPage';
+import { MerchandisePage } from './components/MerchandisePage';
+import { ContactUsPage } from './components/ContactUsPage';
+import { AccommodationPage } from './components/AccommodationPage';
+import { WorkshopsPage } from './components/WorkshopsPage';
+import { CAPage } from './components/CAPage';
 import { CHAPTER_MARKS, CHARACTERS, ControllerMapping } from './data/characters';
-import { CinemaScrollStage, ControllerHotspot, StageTelemetry } from './three/CinemaScrollStage';
+import { getPageByHotspotId, getPageBySlug } from './data/pages';
+import {
+  ButtonScreenAnchor,
+  CinemaScrollStage,
+  ControllerHotspot,
+  StageTelemetry,
+} from './three/CinemaScrollStage';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -34,7 +47,7 @@ export function App() {
   const cursorDotRef = useRef<HTMLDivElement>(null);
   const cursorRingRef = useRef<HTMLDivElement>(null);
 
-  const [loadPct, setLoadPct] = useState(0);
+  const [_loadPct, setLoadPct] = useState(0);
   const [preloaderDone, setPreloaderDone] = useState(false);
 
   const [activeCharIdx, setActiveCharIdx] = useState(0);
@@ -43,8 +56,70 @@ export function App() {
   const [frameLabel, setFrameLabel] = useState('000 / 240');
 
   const [hoveredHotspot, setHoveredHotspot] = useState<ControllerHotspot | null>(null);
+  const [hoveredHotspotPos, setHoveredHotspotPos] = useState<{ x: number; y: number } | null>(null);
+  const [buttonAnchors, setButtonAnchors] = useState<ButtonScreenAnchor[]>([]);
   const [pressedControlId, setPressedControlId] = useState<string | null>(null);
   const [isHoveringSubject, setIsHoveringSubject] = useState(false);
+  const [activePageSlug, setActivePageSlug] = useState<string | null>(() => {
+    const slug = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+    return getPageBySlug(slug) ? slug : null;
+  });
+  const [portalState, setPortalState] = useState<'idle' | 'entering' | 'exiting'>('idle');
+  const portalTimersRef = useRef<number[]>([]);
+
+  const clearPortalTimers = useCallback(() => {
+    portalTimersRef.current.forEach((id) => window.clearTimeout(id));
+    portalTimersRef.current = [];
+  }, []);
+
+  const openPage = useCallback(
+    (slug: string) => {
+      if (activePageSlug === slug) return;
+      clearPortalTimers();
+      setPortalState('entering');
+
+      const t1 = window.setTimeout(() => {
+        setActivePageSlug(slug);
+        const targetPath = `/${slug}`;
+        if (window.location.pathname !== targetPath) {
+          window.history.pushState({ pageSlug: slug }, '', targetPath);
+        }
+        setPortalState('exiting');
+      }, 480);
+
+      const t2 = window.setTimeout(() => {
+        setPortalState('idle');
+      }, 1050);
+
+      portalTimersRef.current = [t1, t2];
+    },
+    [activePageSlug, clearPortalTimers]
+  );
+
+  const openPageRef = useRef(openPage);
+  openPageRef.current = openPage;
+  const activePageSlugRef = useRef(activePageSlug);
+  activePageSlugRef.current = activePageSlug;
+
+  useEffect(() => {
+    return () => clearPortalTimers();
+  }, [clearPortalTimers]);
+
+  const closePage = useCallback(() => {
+    setActivePageSlug(null);
+    if (window.location.pathname !== '/') {
+      window.history.pushState({}, '', '/');
+    }
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const slug = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+      setActivePageSlug(getPageBySlug(slug) ? slug : null);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   const activeCharacter = CHARACTERS[activeCharIdx];
 
@@ -155,11 +230,32 @@ export function App() {
       },
       onControllerPress: (hs) => {
         setPressedControlId(hs.id);
+        const targetPage = getPageByHotspotId(hs.id);
+        if (targetPage) {
+          openPageRef.current(targetPage.slug);
+        }
       },
       onTelemetry: (t: StageTelemetry) => {
         const frameNum = Math.min(240, Math.max(0, Math.round((t.scrollProgress / 0.94) * 240)));
         setFrameLabel(`${String(frameNum).padStart(3, '0')} / 240`);
         setHoveredHotspot((prev) => (prev?.id === t.hoveredHotspot?.id ? prev : t.hoveredHotspot));
+        setHoveredHotspotPos((prev) => {
+          const next = t.hoveredHotspotScreen;
+          if (!next) return prev ? null : prev;
+          if (prev && Math.abs(prev.x - next.x) < 1 && Math.abs(prev.y - next.y) < 1) return prev;
+          return next;
+        });
+        setButtonAnchors((prev) => {
+          const next = t.controllerButtonAnchors;
+          if (prev.length === 0 && next.length === 0) return prev;
+          if (
+            prev.length === next.length &&
+            prev.every((p, idx) => p.id === next[idx].id && Math.abs(p.x - next[idx].x) < 1 && Math.abs(p.y - next[idx].y) < 1)
+          ) {
+            return prev;
+          }
+          return next;
+        });
         setIsHoveringSubject((prev) => (prev === t.isHoveringSubject ? prev : t.isHoveringSubject));
       },
     });
@@ -210,10 +306,12 @@ export function App() {
     const onPointerMove = (e: PointerEvent) => {
       document.documentElement.style.setProperty('--cursor-x', `${e.clientX}px`);
       document.documentElement.style.setProperty('--cursor-y', `${e.clientY}px`);
+      if (activePageSlugRef.current) return;
       stage.handlePointerMove(e.clientX, e.clientY);
     };
 
     const onPointerDown = (e: PointerEvent) => {
+      if (activePageSlugRef.current) return;
       const target = e.target as HTMLElement | null;
       if (target && target.closest('button, a, nav, header, .fr, .lv')) {
         return;
@@ -315,30 +413,41 @@ export function App() {
     return activeCharacter.controllerSection.mappings[pressedControlId] ?? null;
   }, [activeCharacter, pressedControlId]);
 
+  const hoveredPage = useMemo(() => {
+    if (!hoveredHotspot) return null;
+    return getPageByHotspotId(hoveredHotspot.id);
+  }, [hoveredHotspot]);
+
+  const activePage = useMemo(() => {
+    if (!activePageSlug) return null;
+    return getPageBySlug(activePageSlug);
+  }, [activePageSlug]);
+
   const cursorLabel = useMemo(() => {
-    if (hoveredHotspot) return hoveredHotspot.label;
-    if (isHoveringSubject && scrollProgress < 0.80) return 'POP SWITCH';
+    if (hoveredHotspot) return '';
+    if (isHoveringSubject && scrollProgress < 0.80) return 'SWITCH HERO';
     return '';
   }, [hoveredHotspot, isHoveringSubject, scrollProgress]);
 
   const pctStr = String(Math.round(scrollProgress * 100)).padStart(3, '0');
-  const activeStageMeta = CHAPTER_MARKS[activeChapter] ?? CHAPTER_MARKS[0];
 
   return (
     <>
-      {/* Clip-path Wipe Preloader */}
+      {/* Cinematic Arcade Portal Entry (no loading bar) */}
       <div className={`preloader ${preloaderDone ? 'is-done' : ''}`} aria-hidden={preloaderDone}>
-        <div className="preloader__top">
-          <span>ADVITIYA // ARCADE AETHERIUM</span>
-          <span>CHAMBER PIPELINE // 4 SUBJECTS READY</span>
+        <div className="portal-entry__rings" aria-hidden="true">
+          <span className="portal-ring is-outer" />
+          <span className="portal-ring is-mid" />
+          <span className="portal-ring is-inner" />
         </div>
-        <div className="preloader__center">
-          <div className="preloader__title">INITIALIZING DECK</div>
-          <div className="preloader__count">[{String(loadPct).padStart(3, '0')}]</div>
-        </div>
-        <div className="preloader__bottom">
-          <span>GHOST · KRATOS · ARTHUR · LARA // UHD ENHANCED</span>
-          <span>2026 EDITION</span>
+
+        <div className="portal-entry__content">
+          <div className="portal-entry__eyebrow">ADVITIYA // ARCADE AETHERIUM</div>
+          <div className="preloader__title">
+            ENTERING INTO
+            <span>WORLD OF ARCADE</span>
+          </div>
+          <div className="portal-entry__sub">INITIALIZING INFINITE PLAYVERSE</div>
         </div>
       </div>
 
@@ -366,6 +475,9 @@ export function App() {
         activeCharacterIndex={activeCharIdx}
         onSelectCharacter={(idx) => switchCharacter(idx)}
         onCycleCharacter={() => switchCharacter()}
+        activePageSlug={activePageSlug}
+        onOpenPage={openPage}
+        onClosePage={closePage}
       />
 
       {/* Scroll-Driven Three.js Canvas (Extracted Subject + Couch + Controller over Solid Accent) */}
@@ -384,16 +496,9 @@ export function App() {
         aria-label="Hero Overview"
       >
         <div className="hero-layer">
-          <div data-pop>
-            <div className="hero-eyebrow">{activeCharacter.hero.eyebrow}</div>
-            <div className="hero-scan-word is-top">{activeCharacter.hero.headlineTop}</div>
-          </div>
+          <div />
 
           <div className="hero-flank">
-            <div className="hero-badge-side" aria-hidden="true">
-              UNIT ID: ADV-2026 // {activeCharacter.name}
-            </div>
-
             <div className="hero-side-card" data-pop>
               <div className="sw-track">
                 <span className="sw-track-handle is-1" />
@@ -555,17 +660,25 @@ export function App() {
               <span className="sw-track-handle is-3" />
               <span className="sw-track-handle is-4" />
               <div className="sw-track-tag">
-                {activeMapping
-                  ? `${activeMapping.buttonId} // ${activeMapping.festModule}`
-                  : 'HARDWARE TELEMETRY // READY'}
+                {hoveredPage
+                  ? `${hoveredPage.buttonLabel} // ${hoveredPage.title}`
+                  : activeMapping
+                    ? `${activeMapping.buttonId} // ${activeMapping.festModule}`
+                    : 'HARDWARE TELEMETRY // READY'}
               </div>
               <div className="track-row__title">
-                {activeMapping ? activeMapping.actionTitle : 'PRESS ANY DUALSENSE CONTROL'}
+                {hoveredPage
+                  ? hoveredPage.hoverPrompt
+                  : activeMapping
+                    ? activeMapping.actionTitle
+                    : 'HOVER OR CLICK ANY DUALSENSE BUTTON'}
               </div>
               <p className="body-copy">
-                {activeMapping
-                  ? activeMapping.summary
-                  : activeCharacter.controllerSection.defaultPrompt}
+                {hoveredPage
+                  ? `Click ${hoveredPage.buttonLabel} to open the ${hoveredPage.title} page.`
+                  : activeMapping
+                    ? activeMapping.summary
+                    : activeCharacter.controllerSection.defaultPrompt}
               </p>
             </div>
 
@@ -606,32 +719,124 @@ export function App() {
         </div>
       </div>
 
-      {/* Screenagers Bottom-Right Interactive 4-Layer Stage Stack (.lv) */}
-      <aside className="lv" aria-label="Chamber Stage Selector">
-        <div className="lv-read">
-          <div className="lv-read-num">
-            {activeStageMeta.roman}
-            <small>/ 04</small>
-          </div>
-          <div className="lv-read-label">{activeStageMeta.label}</div>
-          <div className="lv-read-at">{activeStageMeta.elevation}</div>
-        </div>
-        <div className="lv-stack" role="group" aria-label="Scroll Chapters">
-          {CHAPTER_MARKS.map((mark, idx) => (
-            <button
-              key={mark.roman}
-              type="button"
-              className={`lv-slice ${activeChapter === idx ? 'is-cur' : ''}`}
-              title={`${mark.roman} ${mark.label}`}
-              aria-label={`Jump to ${mark.label}`}
-              onClick={() => handleJumpToSection(mark.progress)}
-            />
-          ))}
-        </div>
-      </aside>
-
       {/* Smooth Vertical Scroll Track */}
       <main ref={scrollTrackRef} className="scroll-experience" />
+
+      {/* Pulsing Neon Target Rings on the 8 Clickable PS5 Buttons */}
+      {buttonAnchors.length > 0 && !activePage
+        ? buttonAnchors.map((anchor) => {
+            const isHovered = hoveredHotspot?.id === anchor.id;
+            return (
+              <div
+                key={anchor.id}
+                aria-hidden="true"
+                className={`ps-target-ring ${isHovered ? 'is-hovered' : ''}`}
+                style={{ left: anchor.x, top: anchor.y }}
+              >
+                <span className="ps-target-ring__pulse" />
+                <span className="ps-target-ring__core" />
+              </div>
+            );
+          })
+        : null}
+
+      {/* Anchored Button Callout Next to Hovered PS5 Control */}
+      {hoveredHotspot && hoveredPage && hoveredHotspotPos && !activePage ? (
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'fixed',
+            left: hoveredHotspotPos.x,
+            top: hoveredHotspotPos.y,
+            zIndex: 50,
+            pointerEvents: 'none',
+            transform:
+              hoveredHotspotPos.x > window.innerWidth * 0.62
+                ? 'translate(calc(-100% - 14px), -50%)'
+                : 'translate(14px, -50%)',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '7px 12px',
+              background: 'rgba(6, 9, 14, 0.92)',
+              border: '1px solid var(--ui-accent)',
+              boxShadow: '0 0 18px rgba(144, 218, 255, 0.25)',
+              backdropFilter: 'blur(8px)',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <span
+              style={{
+                width: '6px',
+                height: '6px',
+                background: 'var(--ui-accent)',
+                boxShadow: '0 0 8px var(--ui-accent)',
+                flexShrink: 0,
+              }}
+            />
+            <span
+              style={{
+                fontFamily: 'var(--font-telemetry)',
+                fontSize: '10px',
+                letterSpacing: '0.08em',
+                color: 'var(--ui-accent)',
+                textTransform: 'uppercase',
+              }}
+            >
+              {hoveredPage.buttonLabel}
+            </span>
+            <span
+              style={{
+                fontFamily: 'var(--font-tech)',
+                fontSize: '11px',
+                fontWeight: 700,
+                letterSpacing: '0.08em',
+                color: '#f4f4f6',
+                textTransform: 'uppercase',
+              }}
+            >
+              {hoveredPage.hoverPrompt} &rarr;
+            </span>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Destination Page Overlay (Events, Merchandise, Contact Us, Accommodation, Workshops, or Coming Soon) */}
+      {activePage ? (
+        activePage.slug === 'events' ? (
+          <EventsPage onBack={closePage} />
+        ) : activePage.slug === 'merchandise' ? (
+          <MerchandisePage onBack={closePage} />
+        ) : activePage.slug === 'contact-us' ? (
+          <ContactUsPage onBack={closePage} />
+        ) : activePage.slug === 'accommodation' ? (
+          <AccommodationPage onBack={closePage} />
+        ) : activePage.slug === 'workshops' ? (
+          <WorkshopsPage onBack={closePage} />
+        ) : activePage.slug === 'ca' ? (
+          <CAPage onBack={closePage} />
+        ) : (
+          <ComingSoonPage page={activePage} onBack={closePage} />
+        )
+      ) : null}
+
+      {/* Blank Portal Rings Warp Transition Between Controller & Pages */}
+      {portalState !== 'idle' ? (
+        <div
+          aria-hidden="true"
+          className={`preloader portal-transition ${portalState === 'exiting' ? 'is-done' : ''}`}
+        >
+          <div className="portal-entry__rings">
+            <span className="portal-ring is-outer" />
+            <span className="portal-ring is-mid" />
+            <span className="portal-ring is-inner" />
+          </div>
+        </div>
+      ) : null}
     </>
   );
 }

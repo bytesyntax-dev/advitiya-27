@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CHARACTERS, CharacterProfile } from '../data/characters';
+import { FEST_PAGES } from '../data/pages';
 
 export interface ControllerHotspot {
   id: string;
@@ -27,12 +28,20 @@ export const CONTROLLER_HOTSPOTS: ControllerHotspot[] = [
   { id: 'PS5', label: 'PS Button', u: 0.498, v: 0.480, radius: 0.025 },
 ];
 
+export interface ButtonScreenAnchor {
+  id: string;
+  x: number;
+  y: number;
+}
+
 export interface StageTelemetry {
   scrollProgress: number;
   videoTime: number;
   videoDuration: number;
   activeCharacterIndex: number;
   hoveredHotspot: ControllerHotspot | null;
+  hoveredHotspotScreen: { x: number; y: number } | null;
+  controllerButtonAnchors: ButtonScreenAnchor[];
   pressedHotspot: ControllerHotspot | null;
   isControllerActive: boolean;
   isHoveringSubject: boolean;
@@ -196,6 +205,7 @@ export class CinemaScrollStage {
   private camera: THREE.PerspectiveCamera;
   private raycaster = new THREE.Raycaster();
   private pointerNdc = new THREE.Vector2(0, 0);
+  private hotspotScreenVec = new THREE.Vector3();
 
   private videos: HTMLVideoElement[] = [];
   private videoTextures: THREE.VideoTexture[] = [];
@@ -242,6 +252,10 @@ export class CinemaScrollStage {
   private clock = new THREE.Clock();
   private disposed = false;
 
+  private ambientSparks!: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
+  private ambientSparkMat!: THREE.PointsMaterial;
+  private ambientSparkSeeds: Array<{ x: number; y: number; z: number; speed: number; phase: number }> = [];
+
   constructor(container: HTMLElement, callbacks: StageCallbacks = {}) {
     this.container = container;
     this.callbacks = callbacks;
@@ -272,6 +286,7 @@ export class CinemaScrollStage {
     this.createVideoStage();
     this.createChamberDial();
     this.createPopBurstRig();
+    this.createAmbientSparks();
     this.fitVideoPlane(width, height);
 
     this.animate();
@@ -396,6 +411,43 @@ export class CinemaScrollStage {
     this.dialGroup.add(ticks);
 
     this.scene.add(this.dialGroup);
+  }
+
+  private createAmbientSparks(): void {
+    const count = 85;
+    const positions = new Float32Array(count * 3);
+    this.ambientSparkSeeds = [];
+
+    for (let i = 0; i < count; i++) {
+      const x = (Math.random() - 0.5) * 9.5;
+      const y = (Math.random() - 0.5) * 5.2;
+      const z = 0.35 + Math.random() * 1.4;
+      this.ambientSparkSeeds.push({
+        x,
+        y,
+        z,
+        speed: 0.14 + Math.random() * 0.28,
+        phase: Math.random() * Math.PI * 2,
+      });
+      positions[i * 3] = x;
+      positions[i * 3 + 1] = y;
+      positions[i * 3 + 2] = z;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+    this.ambientSparkMat = new THREE.PointsMaterial({
+      color: this.uiAccentCurrent.clone(),
+      size: 0.032,
+      transparent: true,
+      opacity: 0.55,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    this.ambientSparks = new THREE.Points(geo, this.ambientSparkMat);
+    this.scene.add(this.ambientSparks);
   }
 
   private createPopBurstRig(): void {
@@ -650,13 +702,13 @@ export class CinemaScrollStage {
     const visibleHeight = 2 * Math.tan(vFovRad / 2) * this.camera.position.z;
     const visibleWidth = visibleHeight * aspect;
 
-    // Zoomed-out contain framing (~78% viewport width, <= 76% viewport height) so zero shoulder/couch/controller edges ever crop
+    // Full-screen cover framing (with slight 1.03x bleed for subtle camera parallax)
     const videoAspect = 16 / 9;
-    let planeW = visibleWidth * 0.78;
+    let planeW = visibleWidth * 1.03;
     let planeH = planeW / videoAspect;
 
-    if (planeH > visibleHeight * 0.76) {
-      planeH = visibleHeight * 0.76;
+    if (planeH < visibleHeight * 1.03) {
+      planeH = visibleHeight * 1.03;
       planeW = planeH * videoAspect;
     }
 
@@ -790,6 +842,20 @@ export class CinemaScrollStage {
     this.dialGroup.rotation.z = elapsed * 0.025 + this.smoothScroll * 1.4;
     this.dialTickMat.color.copy(this.uiAccentCurrent);
 
+    if (this.ambientSparks) {
+      const attr = this.ambientSparks.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < this.ambientSparkSeeds.length; i++) {
+        const s = this.ambientSparkSeeds[i];
+        s.y += s.speed * dt;
+        if (s.y > 2.7) s.y = -2.7;
+        const swayX = Math.sin(elapsed * 0.8 + s.phase) * 0.12 + this.pointerNdc.x * 0.16;
+        const swayY = this.pointerNdc.y * 0.1;
+        attr.setXYZ(i, s.x + swayX, s.y + swayY, s.z);
+      }
+      attr.needsUpdate = true;
+      this.ambientSparkMat.color.copy(this.uiAccentCurrent);
+    }
+
     const parallaxGain = 1 - controllerMode * 0.80;
     const camX = this.pointerNdc.x * 0.14 * parallaxGain;
     const camY = this.pointerNdc.y * 0.09 * parallaxGain;
@@ -808,12 +874,51 @@ export class CinemaScrollStage {
     this.updatePopBurst(dt);
     this.renderer.render(this.scene, this.camera);
 
+    let hoveredHotspotScreen: { x: number; y: number } | null = null;
+    const controllerButtonAnchors: ButtonScreenAnchor[] = [];
+    if (this.smoothScroll >= 0.82) {
+      const rect = this.renderer.domElement.getBoundingClientRect();
+      this.videoMesh.updateMatrixWorld();
+
+      for (const page of FEST_PAGES) {
+        const hs = CONTROLLER_HOTSPOTS.find((item) => item.id === page.hotspotId);
+        if (!hs) continue;
+        this.hotspotScreenVec
+          .set((hs.u - 0.5) * 16, (hs.v - 0.5) * 9, 0)
+          .applyMatrix4(this.videoMesh.matrixWorld)
+          .project(this.camera);
+        controllerButtonAnchors.push({
+          id: hs.id,
+          x: Math.round((this.hotspotScreenVec.x * 0.5 + 0.5) * rect.width + rect.left),
+          y: Math.round((-this.hotspotScreenVec.y * 0.5 + 0.5) * rect.height + rect.top),
+        });
+      }
+
+      if (this.hoveredHotspot) {
+        const match = controllerButtonAnchors.find((a) => a.id === this.hoveredHotspot?.id);
+        if (match) {
+          hoveredHotspotScreen = { x: match.x, y: match.y };
+        } else {
+          this.hotspotScreenVec
+            .set((this.hoveredHotspot.u - 0.5) * 16, (this.hoveredHotspot.v - 0.5) * 9, 0)
+            .applyMatrix4(this.videoMesh.matrixWorld)
+            .project(this.camera);
+          hoveredHotspotScreen = {
+            x: Math.round((this.hotspotScreenVec.x * 0.5 + 0.5) * rect.width + rect.left),
+            y: Math.round((-this.hotspotScreenVec.y * 0.5 + 0.5) * rect.height + rect.top),
+          };
+        }
+      }
+    }
+
     this.callbacks.onTelemetry?.({
       scrollProgress: this.smoothScroll,
       videoTime: activeVideo ? activeVideo.currentTime : 0,
       videoDuration: duration,
       activeCharacterIndex: this.activeCharIndex,
       hoveredHotspot: this.hoveredHotspot,
+      hoveredHotspotScreen,
+      controllerButtonAnchors,
       pressedHotspot: this.pressedHotspot,
       isControllerActive: this.smoothScroll >= 0.82,
       isHoveringSubject: this.isHoveringSubject,

@@ -50,63 +50,171 @@ button {
 }
 
 /* ============================================================================
-   BOOT PRELOADER (Screenagers Radial Counter + Clip-Path Wipe)
+   ARCADE PORTAL ENTRY (Warp-Zoom + Concentric Neon Rings, No Loading Bar)
 ============================================================================ */
 .preloader {
   position: fixed;
   inset: 0;
   z-index: 9500;
-  background-color: #060709;
+  background: radial-gradient(circle at 50% 50%, #0b1322 0%, #05070b 65%, #030407 100%);
   color: #f4f4f6;
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
+  align-items: center;
+  justify-content: center;
   padding: 28px clamp(20px, 4vw, 56px);
-  clip-path: inset(0 0 0 0);
-  transition: clip-path 0.85s cubic-bezier(0.77, 0, 0.175, 1);
+  overflow: hidden;
+  opacity: 1;
+  transform: scale(1);
+  filter: blur(0px);
+  transition:
+    opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.9s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.85s ease;
 }
 
 .preloader.is-done {
-  clip-path: inset(0 0 100% 0);
+  opacity: 0;
+  transform: scale(1.16);
+  filter: blur(12px);
   pointer-events: none;
 }
 
-.preloader__top,
-.preloader__bottom {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-family: var(--font-telemetry);
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #8c909b;
+.portal-transition {
+  z-index: 9600;
+  animation: portalFadeIn 0.25s ease-out both;
 }
 
-.preloader__center {
+@keyframes portalFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.portal-entry__rings {
+  position: absolute;
+  inset: 0;
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 24px;
-  border-top: 1px solid rgba(244, 244, 246, 0.14);
-  border-bottom: 1px solid rgba(244, 244, 246, 0.14);
-  padding: clamp(20px, 4vh, 42px) 0;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.portal-ring {
+  position: absolute;
+  border-radius: 999px;
+  border: 1px solid rgba(144, 218, 255, 0.25);
+}
+
+.portal-ring.is-outer {
+  width: min(72vw, 560px);
+  height: min(72vw, 560px);
+  border-style: dashed;
+  border-color: rgba(144, 218, 255, 0.32);
+  animation: portalSpinCw 14s linear infinite;
+}
+
+.portal-ring.is-mid {
+  width: min(54vw, 410px);
+  height: min(54vw, 410px);
+  border-width: 1.5px;
+  border-top-color: var(--ui-accent);
+  border-right-color: transparent;
+  border-bottom-color: rgba(139, 92, 246, 0.7);
+  border-left-color: transparent;
+  box-shadow: 0 0 36px rgba(144, 218, 255, 0.14);
+  animation: portalSpinCcw 6s linear infinite;
+}
+
+.portal-ring.is-inner {
+  width: min(36vw, 270px);
+  height: min(36vw, 270px);
+  border-color: rgba(139, 92, 246, 0.35);
+  box-shadow: inset 0 0 42px rgba(144, 218, 255, 0.12);
+  animation: portalPulseRing 2.2s ease-in-out infinite;
+}
+
+.portal-entry__content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  animation: portalContentIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.portal-entry__eyebrow {
+  font-family: var(--font-telemetry);
+  font-size: 11px;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--ui-accent);
 }
 
 .preloader__title {
+  display: flex;
+  flex-direction: column;
   font-family: var(--font-display);
   font-weight: 900;
-  font-size: clamp(32px, 5.5vw, 84px);
-  line-height: 0.95;
+  font-size: clamp(32px, 5.2vw, 76px);
+  line-height: 0.94;
   letter-spacing: -0.02em;
   text-transform: uppercase;
+  color: #f4f4f6;
+  text-shadow: 0 0 32px rgba(144, 218, 255, 0.25);
 }
 
-.preloader__count {
-  font-family: var(--font-telemetry);
-  font-size: clamp(24px, 3vw, 44px);
-  font-weight: 700;
+.preloader__title span {
   color: var(--ui-accent);
+}
+
+.portal-entry__sub {
+  font-family: var(--font-telemetry);
+  font-size: 10px;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: rgba(244, 244, 246, 0.58);
+}
+
+@keyframes portalSpinCw {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes portalSpinCcw {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes portalPulseRing {
+  0%,
+  100% {
+    transform: scale(0.95);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes portalContentIn {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+    letter-spacing: 0.08em;
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+    letter-spacing: normal;
+  }
 }
 
 /* Subtle architectural grain & edge bezel so HUD frame stays crisp on bright solid backgrounds */
@@ -525,29 +633,34 @@ button {
    BOTTOM-CENTER BRACKET-WIPE NAVIGATION DOCK (.fr-dock)
 ============================================================================ */
 .fr-dock {
-  position: fixed;
-  bottom: 18px;
-  left: 50%;
-  transform: translateX(-50%);
-  height: 36px;
-  padding: 0 12px;
+  position: relative;
+  height: 32px;
+  padding: 0 8px;
   display: flex;
   align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
   background: rgba(6, 8, 12, 0.84);
   border: 1px solid var(--border-hairline);
   backdrop-filter: blur(8px);
   white-space: nowrap;
 }
 
+.fr-dock::-webkit-scrollbar {
+  display: none;
+}
+
 .fr-item {
   height: 100%;
-  padding: 0 clamp(6px, 0.8vw, 12px);
+  padding: 0 clamp(4px, 0.5vw, 8px);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   font-family: var(--font-telemetry);
-  font-size: 10px;
-  letter-spacing: 0.08em;
+  font-size: 9.5px;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
   color: #a9b1be;
   transition: color 0.25s ease;
@@ -841,6 +954,189 @@ button {
   transform: rotate(180deg);
 }
 
+/* Pulsing Neon Target Rings on the 8 Clickable PS5 Controller Buttons */
+.ps-target-ring {
+  position: fixed;
+  width: 22px;
+  height: 22px;
+  transform: translate(-50%, -50%);
+  z-index: 44;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ps-target-ring__core {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ui-accent);
+  box-shadow: 0 0 10px var(--ui-accent);
+  transition: transform 0.2s ease, background-color 0.2s ease;
+}
+
+.ps-target-ring__pulse {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  border: 1px solid var(--ui-accent);
+  opacity: 0.7;
+  animation: psTargetPulse 2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.ps-target-ring.is-hovered .ps-target-ring__core {
+  transform: scale(1.45);
+  background: #f4f4f6;
+}
+
+.ps-target-ring.is-hovered .ps-target-ring__pulse {
+  border-width: 1.5px;
+  opacity: 1;
+}
+
+@keyframes psTargetPulse {
+  0% {
+    transform: scale(0.65);
+    opacity: 0.85;
+  }
+  70% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+.ws-holo-scanline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 36px;
+  top: -40px;
+  z-index: 8;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(0, 168, 255, 0.28) 45%,
+    rgba(255, 122, 0, 0.22) 55%,
+    transparent 100%
+  );
+  animation: wsHoloScan 1.5s linear infinite;
+}
+
+@keyframes wsHoloScan {
+  to {
+    top: 110%;
+  }
+}
+
+.ws-portal-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 88;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ws-portal-flash__blue,
+.ws-portal-flash__orange {
+  position: absolute;
+  width: 140px;
+  height: 140px;
+  border-radius: 999px;
+}
+
+.ws-portal-flash__blue {
+  border: 3px solid #00a8ff;
+  box-shadow: 0 0 36px #00a8ff;
+  animation: wsPortalFlashExpand 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ws-portal-flash__orange {
+  width: 96px;
+  height: 96px;
+  border: 3px solid #ff7a00;
+  box-shadow: 0 0 30px #ff7a00;
+  animation: wsPortalFlashExpand 0.34s 0.04s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes wsPortalFlashExpand {
+  from {
+    transform: scale(0.4);
+    opacity: 1;
+  }
+  to {
+    transform: scale(5.2);
+    opacity: 0;
+  }
+}
+
+.val-sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.28) 48%,
+    transparent 65%
+  );
+  transform: translateX(-120%);
+  pointer-events: none;
+}
+
+.val-sheen.is-active {
+  animation: valSheenSweep 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes valSheenSweep {
+  to {
+    transform: translateX(120%);
+  }
+}
+
+@keyframes fgCardSwap {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 960px) {
+  .fg-events-grid,
+  .mc-layout-grid,
+  .mc-booking-row {
+    grid-template-columns: 1fr !important;
+  }
+
+  .val-merch-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 560px) {
+  .val-merch-grid,
+  .mc-plans-grid,
+  .mc-info-grid,
+  .pokedex-grid-4,
+  .pokedex-grid-2 {
+    grid-template-columns: 1fr !important;
+  }
+
+  .cp-form-row {
+    grid-template-columns: 1fr !important;
+  }
+}
+
 .hero-side-card {
   width: clamp(240px, 23vw, 330px);
   margin-left: auto;
@@ -1129,10 +1425,21 @@ button {
   }
 }
 
+@media (max-width: 1180px) {
+  .fr-top {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+
+  .fr-dock {
+    order: 3;
+    width: 100%;
+    justify-content: center;
+  }
+}
+
 @media (max-width: 900px) {
   .fr-dock {
-    width: calc(100% - 40px);
-    overflow-x: auto;
     justify-content: flex-start;
   }
 
