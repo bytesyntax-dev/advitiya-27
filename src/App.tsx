@@ -10,6 +10,7 @@ import { ContactUsPage } from './components/ContactUsPage';
 import { AccommodationPage } from './components/AccommodationPage';
 import { WorkshopsPage } from './components/WorkshopsPage';
 import { CAPage } from './components/CAPage';
+import { OurTeamPage } from './components/OurTeamPage';
 import { CHAPTER_MARKS, FEST_HERO } from './data/characters';
 import { getPageByHotspotId, getPageBySlug } from './data/pages';
 import {
@@ -667,6 +668,8 @@ export function App() {
           <WorkshopsPage onBack={closePage} />
         ) : activePage.slug === 'ca' ? (
           <CAPage onBack={closePage} />
+        ) : activePage.slug === 'our-team' ? (
+          <OurTeamPage onBack={closePage} />
         ) : (
           <ComingSoonPage page={activePage} onBack={closePage} />
         )

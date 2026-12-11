@@ -1,0 +1,785 @@
+/* ============================================================================
+   OUR TEAM PAGE — Direct Vertically Scrollable Team Card Rows + Compact Projectors
+   Green-Black EA-Inspired Stadium UI with Real OC & Gold Card PNGs.
+   Uses only ADV font tokens. Zero forbidden strings or fonts.
+   ============================================================================ */
+
+.ot-root {
+  --ot-green: #1df26d;
+  --ot-obsidian: #060908;
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  cursor: auto;
+  background: var(--ot-obsidian);
+  color: #f4f7f5;
+  font-family: var(--font-sans);
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  overflow: hidden;
+}
+
+.ot-root button {
+  cursor: pointer;
+}
+
+/* ============================================================================
+   FULL-BLEED FOOTBALL STADIUM BACKDROP (/media/football.bg.png)
+   ============================================================================ */
+.ot-stadium-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.ot-stadium-backdrop__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 56%;
+  transform: scale(1.06);
+  display: block;
+}
+
+.ot-stadium-backdrop__scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(5, 9, 7, 0.84) 0%,
+      rgba(6, 12, 9, 0.56) 28%,
+      rgba(6, 12, 9, 0.52) 68%,
+      rgba(5, 9, 7, 0.86) 100%
+    ),
+    radial-gradient(ellipse at 50% 50%, rgba(5, 9, 7, 0.16) 0%, rgba(5, 9, 7, 0.68) 100%);
+}
+
+/* Slanted Solid + Outlined Kinetic Background Typography */
+.ot-stage-kinetic-bg {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.095;
+  overflow: hidden;
+  transform: rotate(-4deg) scale(1.1);
+}
+
+.ot-kinetic-row {
+  display: flex;
+  white-space: nowrap;
+  font-family: var(--font-marquee);
+  font-weight: 800;
+  font-size: clamp(54px, 7.2vw, 108px);
+  line-height: 0.88;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.ot-kinetic-row span {
+  display: inline-flex;
+  align-items: center;
+  gap: 28px;
+  padding-right: 28px;
+  transform: skewX(-10deg);
+}
+
+.ot-kinetic-row b {
+  color: #1df26d;
+}
+
+.ot-kinetic-row i {
+  color: transparent;
+  -webkit-text-stroke: 1.5px #ffffff;
+}
+
+.ot-kinetic-row.is-fwd {
+  animation: otKineticScrollFwd 28s linear infinite;
+}
+
+.ot-kinetic-row.is-rev {
+  animation: otKineticScrollRev 32s linear infinite;
+}
+
+@keyframes otKineticScrollFwd {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes otKineticScrollRev {
+  from {
+    transform: translateX(-50%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+/* ============================================================================
+   TOP HEADER BAR
+   ============================================================================ */
+.ot-topbar {
+  position: relative;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 13px clamp(18px, 3vw, 40px);
+  border-bottom: 1px solid rgba(29, 242, 109, 0.24);
+  background: linear-gradient(180deg, rgba(5, 8, 7, 0.9) 0%, rgba(5, 8, 7, 0.65) 100%);
+  backdrop-filter: blur(10px);
+}
+
+.ot-topbar__left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.ot-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ot-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(20px, 2.1vw, 28px);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 0.96;
+  color: #ffffff;
+}
+
+.ot-eyebrow {
+  font-family: var(--font-telemetry);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ot-green);
+}
+
+.ot-topbar__right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ot-stats-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(10, 16, 13, 0.85);
+  border: 1px solid rgba(29, 242, 109, 0.28);
+  font-family: var(--font-telemetry);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #d1fae5;
+}
+
+.ot-stats-pill__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--ot-green);
+  box-shadow: 0 0 8px var(--ot-green);
+}
+
+.ot-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-family: var(--font-tech);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #f8fafc;
+  background: rgba(12, 18, 15, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  transition: transform 0.18s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.ot-back-btn:hover {
+  border-color: var(--ot-green);
+  background: rgba(29, 242, 109, 0.14);
+  transform: translateY(-1px);
+}
+
+/* ============================================================================
+   VERTICALLY SCROLLABLE STAGE WITH HORIZONTAL TEAM ROWS
+   ============================================================================ */
+.ot-scroll-arena {
+  position: relative;
+  z-index: 6;
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  padding: clamp(28px, 4.5vh, 48px) clamp(16px, 2.5vw, 36px) 56px;
+}
+
+.ot-scroll-arena::-webkit-scrollbar {
+  width: 6px;
+}
+
+.ot-scroll-arena::-webkit-scrollbar-track {
+  background: rgba(5, 9, 7, 0.55);
+}
+
+.ot-scroll-arena::-webkit-scrollbar-thumb {
+  background: rgba(29, 242, 109, 0.42);
+  border-radius: 999px;
+}
+
+.ot-rows-stack {
+  width: 100%;
+  max-width: 1368px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(46px, 6.5vh, 72px);
+}
+
+/* Single Horizontal Row Per Team — All Team Members on One Horizontal Line */
+.ot-team-row {
+  width: 100%;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  justify-content: center;
+  align-items: flex-end;
+  gap: clamp(14px, 1.8vw, 28px);
+}
+
+.ot-team-row.is-oc-row {
+  gap: clamp(26px, 4vw, 56px);
+}
+
+/* ============================================================================
+   INDIVIDUAL CARD PEDESTAL + COMPACT MINI HOLOGRAPHIC PROJECTOR (SMALLER THAN CARD)
+   ============================================================================ */
+.ot-card-pedestal {
+  --proj-glow: #facc15;
+  --tilt-x: 0;
+  --tilt-y: 0;
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.ot-card-pedestal.is-oc {
+  --proj-glow: #a855f7;
+}
+
+.ot-card-pedestal.is-team {
+  --proj-glow: #facc15;
+}
+
+.ot-holo-float {
+  position: relative;
+  z-index: 2;
+  animation: otHoloFloat 4.2s ease-in-out infinite;
+}
+
+@keyframes otHoloFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-9px);
+  }
+}
+
+.ot-holo-tilt {
+  transform:
+    perspective(900px)
+    rotateX(calc(var(--tilt-y, 0) * -8deg))
+    rotateY(calc(var(--tilt-x, 0) * 10deg));
+  transition: transform 0.16s ease-out;
+  will-change: transform;
+}
+
+/* Card Dimensions: OC Cards Large, Golden Team Cards Compact to Fit 5 Across Cleanly */
+.ot-crest-card {
+  position: relative;
+  aspect-ratio: 1728 / 2304;
+  container-type: inline-size;
+  user-select: none;
+}
+
+.ot-crest-card.is-oc {
+  width: clamp(238px, 19vw, 290px);
+  filter: drop-shadow(0 16px 30px rgba(168, 85, 247, 0.44));
+}
+
+.ot-crest-card.is-team {
+  width: clamp(168px, 14.8vw, 222px);
+  filter: drop-shadow(0 14px 24px rgba(234, 179, 8, 0.34));
+}
+
+.ot-crest-card__bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+}
+
+.ot-crest-card__sheen {
+  position: absolute;
+  inset: 14% 16% 45%;
+  background: linear-gradient(125deg, transparent 20%, rgba(255, 255, 255, 0.18) 46%, transparent 72%);
+  pointer-events: none;
+  mix-blend-mode: overlay;
+  border-radius: 14px;
+}
+
+/* Portrait Silhouette Seated Cleanly Above Horizontal Belt Line */
+.ot-crest-card__portrait {
+  position: absolute;
+  top: 13.5%;
+  left: 28%;
+  width: 55%;
+  height: 41.5%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.ot-crest-card__portrait-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.ot-crest-card__overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.ot-crest-card__rating-col {
+  position: absolute;
+  top: 17%;
+  left: 15.5%;
+  width: 21%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.ot-crest-card__rating {
+  font-family: var(--font-marquee);
+  font-weight: 800;
+  font-size: 13.8cqi;
+  line-height: 0.86;
+  letter-spacing: -0.02em;
+}
+
+.ot-crest-card.is-oc .ot-crest-card__rating {
+  color: #ffffff;
+  text-shadow: 0 2px 10px rgba(168, 85, 247, 0.65);
+}
+
+.ot-crest-card.is-team .ot-crest-card__rating {
+  color: #1a1102;
+  text-shadow: 0 1px 0 rgba(255, 248, 212, 0.55);
+}
+
+.ot-crest-card__code {
+  margin-top: 2px;
+  font-family: var(--font-marquee);
+  font-weight: 800;
+  font-size: 4.8cqi;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.ot-crest-card.is-oc .ot-crest-card__code {
+  color: #fae596;
+}
+
+.ot-crest-card.is-team .ot-crest-card__code {
+  color: #3f2b06;
+}
+
+.ot-crest-card__mini-rule {
+  width: 56%;
+  height: 1.5px;
+  margin: 3px 0;
+  background: currentColor;
+  opacity: 0.45;
+}
+
+.ot-crest-card.is-oc .ot-crest-card__rating-col {
+  color: #fae596;
+}
+
+.ot-crest-card.is-team .ot-crest-card__rating-col {
+  color: #332204;
+}
+
+.ot-crest-card__mini-emblem {
+  width: 6.2cqi;
+  height: 6.2cqi;
+}
+
+/* Lower Plaque (Proportional CQI Typography So Compact Cards Stay Crisp) */
+.ot-crest-card__plaque {
+  position: absolute;
+  top: 56.5%;
+  left: 15.5%;
+  right: 15.5%;
+  bottom: 9.5%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.ot-crest-card__name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 5.7cqi;
+  line-height: 1.12;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.ot-crest-card__name.is-compact {
+  font-size: 4.85cqi;
+}
+
+.ot-crest-card.is-oc .ot-crest-card__name {
+  color: #ffffff;
+  text-shadow: 0 2px 10px rgba(168, 85, 247, 0.55);
+}
+
+.ot-crest-card.is-team .ot-crest-card__name {
+  color: #160e01;
+}
+
+.ot-crest-card__divider {
+  width: 66%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 2.2cqi auto;
+}
+
+.ot-crest-card__divider-line {
+  flex: 1;
+  height: 1.2px;
+}
+
+.ot-crest-card__divider-pip {
+  width: 4px;
+  height: 4px;
+  transform: rotate(45deg);
+}
+
+.ot-crest-card.is-oc .ot-crest-card__divider-line,
+.ot-crest-card.is-oc .ot-crest-card__divider-pip {
+  background: rgba(250, 229, 150, 0.65);
+}
+
+.ot-crest-card.is-team .ot-crest-card__divider-line,
+.ot-crest-card.is-team .ot-crest-card__divider-pip {
+  background: rgba(51, 34, 4, 0.45);
+}
+
+.ot-crest-card__team {
+  font-family: var(--font-tech);
+  font-weight: 800;
+  font-size: 3.75cqi;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1.18;
+}
+
+.ot-crest-card.is-oc .ot-crest-card__team {
+  color: #e9d5ff;
+}
+
+.ot-crest-card.is-team .ot-crest-card__team {
+  color: #332204;
+}
+
+.ot-crest-card__role {
+  margin-top: 1.5cqi;
+  font-family: var(--font-telemetry);
+  font-weight: 700;
+  font-size: 3.1cqi;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.ot-crest-card.is-oc .ot-crest-card__role {
+  color: #fae596;
+}
+
+.ot-crest-card.is-team .ot-crest-card__role {
+  color: #4f3508;
+}
+
+.ot-crest-card__socials {
+  margin-top: auto;
+  padding-bottom: 1cqi;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4.5cqi;
+  pointer-events: auto;
+}
+
+.ot-card-social-btn {
+  cursor: pointer;
+  width: 9.8cqi;
+  height: 9.8cqi;
+  min-width: 20px;
+  min-height: 20px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.18s ease, background-color 0.2s ease;
+}
+
+.ot-card-social-btn svg {
+  width: 55%;
+  height: 55%;
+}
+
+.ot-crest-card.is-oc .ot-card-social-btn {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(250, 229, 150, 0.45);
+}
+
+.ot-crest-card.is-team .ot-card-social-btn {
+  color: #160e01;
+  background: rgba(22, 14, 1, 0.12);
+  border: 1px solid rgba(22, 14, 1, 0.34);
+}
+
+/* ============================================================================
+   MINI COMPACT HOLOGRAPHIC PROJECTOR (MUCH SMALLER THAN CARD ABOVE IT)
+   ============================================================================ */
+.ot-mini-projector {
+  position: relative;
+  z-index: 1;
+  width: 54%;
+  margin-top: -10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.ot-mini-projector__beam {
+  width: 100%;
+  height: 34px;
+  margin-bottom: -11px;
+  clip-path: polygon(22% 100%, 78% 100%, 100% 0%, 0% 0%);
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--proj-glow) 44%, transparent) 0%,
+    color-mix(in srgb, var(--proj-glow) 14%, transparent) 55%,
+    transparent 100%
+  );
+}
+
+.ot-mini-projector__base {
+  position: relative;
+  width: 100%;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, #111c16 0%, #060a08 75%, #020403 100%);
+  border: 1.5px solid color-mix(in srgb, var(--proj-glow) 55%, #1e293b);
+  box-shadow:
+    0 6px 14px rgba(0, 0, 0, 0.8),
+    0 0 14px color-mix(in srgb, var(--proj-glow) 34%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ot-mini-projector__ring {
+  position: absolute;
+  width: 78%;
+  height: 70%;
+  border-radius: 50%;
+  border: 1px dashed color-mix(in srgb, var(--proj-glow) 75%, white);
+  opacity: 0.72;
+}
+
+.ot-mini-projector__core {
+  width: 48%;
+  height: 46%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, #ffffff 0%, var(--proj-glow) 50%, transparent 82%);
+  box-shadow: 0 0 12px var(--proj-glow);
+}
+
+/* ============================================================================
+   BOTTOM ELECTRIC-GREEN PERFORATED TICKET MARQUEE
+   ============================================================================ */
+.ot-bottom-banner {
+  position: relative;
+  z-index: 12;
+  height: 34px;
+  background: var(--ot-green);
+  color: #040705;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border-top: 1px solid #86efac;
+}
+
+.ot-bottom-banner__badge {
+  flex-shrink: 0;
+  height: 100%;
+  padding: 0 14px 0 16px;
+  background: #060a08;
+  color: var(--ot-green);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-right: 2px dashed rgba(29, 242, 109, 0.7);
+}
+
+.ot-bottom-banner__chevrons {
+  font-family: var(--font-marquee);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.1em;
+}
+
+.ot-bottom-banner__tag {
+  font-family: var(--font-tech);
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #ffffff;
+}
+
+.ot-bottom-banner__marquee {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+
+.ot-bottom-banner__track {
+  display: flex;
+  white-space: nowrap;
+  animation: otTickerMove 24s linear infinite;
+  font-family: var(--font-marquee);
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 0.05em;
+  color: #050806;
+  text-transform: uppercase;
+}
+
+.ot-bottom-banner__track span {
+  padding-right: 12px;
+}
+
+@keyframes otTickerMove {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* ============================================================================
+   RESPONSIVE HORIZONTAL ROW OVERFLOW ON NARROW SCREENS
+   ============================================================================ */
+@media (max-width: 1000px) {
+  .ot-team-row {
+    justify-content: flex-start;
+    overflow-x: auto;
+    padding: 8px 12px 12px;
+    scrollbar-width: none;
+  }
+
+  .ot-team-row::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ot-team-row.is-oc-row {
+    justify-content: center;
+  }
+
+  .ot-crest-card.is-oc {
+    width: clamp(190px, 40vw, 240px);
+  }
+
+  .ot-crest-card.is-team {
+    width: clamp(152px, 34vw, 195px);
+  }
+}
+
+@media (max-width: 560px) {
+  .ot-topbar {
+    padding: 10px 14px;
+    gap: 8px;
+  }
+
+  .ot-stats-pill {
+    display: none;
+  }
+
+  .ot-back-btn {
+    padding: 6px 11px;
+    font-size: 9.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ot-holo-float,
+  .ot-kinetic-row,
+  .ot-bottom-banner__track {
+    animation: none;
+  }
+
+  .ot-holo-tilt {
+    transform: none;
+    transition: none;
+  }
+}
