@@ -397,6 +397,13 @@ export const AccommodationPage: React.FC<AccommodationPageProps> = ({ onBack }) 
     let rafId = 0;
     let lastTime = performance.now();
 
+    const syncFromVideo = () => {
+      if (disposed || !Number.isFinite(video.duration) || video.duration <= 0) return;
+      const maxDur = Math.max(0.05, video.duration - 0.04);
+      const actualNorm = Math.max(0, Math.min(1, video.currentTime / maxDur));
+      setScrollNorm(actualNorm);
+    };
+
     const onLoaded = () => {
       if (disposed) return;
       setVideoReady(true);
@@ -405,13 +412,16 @@ export const AccommodationPage: React.FC<AccommodationPageProps> = ({ onBack }) 
         .then(() => {
           video.pause();
           video.currentTime = 0.01;
+          syncFromVideo();
         })
         .catch(() => {
           video.currentTime = 0.01;
+          syncFromVideo();
         });
     };
 
     video.addEventListener('loadeddata', onLoaded);
+    video.addEventListener('seeked', syncFromVideo);
 
     void (async () => {
       try {
@@ -439,21 +449,20 @@ export const AccommodationPage: React.FC<AccommodationPageProps> = ({ onBack }) 
       const diff = target - prev;
 
       if (Math.abs(diff) > 0.0005) {
-        // Smooth constant-rate + ease-out glide (~1.3s full room rotation)
-        const maxStep = dt * 0.78;
+        // Snappy ~0.75s room rotation; hotspot box tracks actual video.currentTime 1:1
+        const maxStep = dt * 1.35;
         const step = Math.abs(diff) <= maxStep ? diff : Math.sign(diff) * maxStep;
-        const next = Math.max(0, Math.min(1, prev + step));
-        smoothNormRef.current = next;
-        setScrollNorm(next);
+        smoothNormRef.current = Math.max(0, Math.min(1, prev + step));
       }
 
       if (video.readyState >= 2 && Number.isFinite(video.duration) && video.duration > 0) {
-        const desired = Math.max(
-          0.01,
-          Math.min(video.duration - 0.04, smoothNormRef.current * (video.duration - 0.04))
-        );
-        if (!video.seeking && Math.abs(video.currentTime - desired) > 0.012) {
+        const maxDur = Math.max(0.05, video.duration - 0.04);
+        const desired = Math.max(0.01, Math.min(maxDur, smoothNormRef.current * maxDur));
+        if (!video.seeking && Math.abs(video.currentTime - desired) > 0.008) {
           video.currentTime = desired;
+        }
+        if (!video.seeking) {
+          syncFromVideo();
         }
       }
 
@@ -465,6 +474,7 @@ export const AccommodationPage: React.FC<AccommodationPageProps> = ({ onBack }) 
       disposed = true;
       window.cancelAnimationFrame(rafId);
       video.removeEventListener('loadeddata', onLoaded);
+      video.removeEventListener('seeked', syncFromVideo);
       if (blobUrl) URL.revokeObjectURL(blobUrl);
     };
   }, []);
