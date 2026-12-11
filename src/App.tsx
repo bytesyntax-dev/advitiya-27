@@ -10,7 +10,8 @@ import { ContactUsPage } from './components/ContactUsPage';
 import { AccommodationPage } from './components/AccommodationPage';
 import { WorkshopsPage } from './components/WorkshopsPage';
 import { CAPage } from './components/CAPage';
-import { CHAPTER_MARKS, CHARACTERS } from './data/characters';
+import { OurTeamPage } from './components/OurTeamPage';
+import { CHAPTER_MARKS, FEST_HERO } from './data/characters';
 import { getPageByHotspotId, getPageBySlug } from './data/pages';
 import {
   ButtonScreenAnchor,
@@ -43,22 +44,19 @@ export function App() {
   const webglMountRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<CinemaScrollStage | null>(null);
   const lenisRef = useRef<Lenis | null>(null);
-  const domBurstRef = useRef<HTMLDivElement>(null);
   const cursorDotRef = useRef<HTMLDivElement>(null);
   const cursorRingRef = useRef<HTMLDivElement>(null);
 
   const [_loadPct, setLoadPct] = useState(0);
   const [preloaderDone, setPreloaderDone] = useState(false);
 
-  const [activeCharIdx, setActiveCharIdx] = useState(0);
-  const activeCharIdxRef = useRef(0);
   const [scrollProgress, setScrollProgress] = useState(0);
-  const [frameLabel, setFrameLabel] = useState('000 / 480');
+  const [footerOverlapPx, setFooterOverlapPx] = useState(0);
+  const [frameLabel, setFrameLabel] = useState('000 / 240');
 
   const [hoveredHotspot, setHoveredHotspot] = useState<ControllerHotspot | null>(null);
   const [hoveredHotspotPos, setHoveredHotspotPos] = useState<{ x: number; y: number } | null>(null);
   const [buttonAnchors, setButtonAnchors] = useState<ButtonScreenAnchor[]>([]);
-  const [isHoveringSubject, setIsHoveringSubject] = useState(false);
   const [activePageSlug, setActivePageSlug] = useState<string | null>(() => {
     const slug = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
     return getPageBySlug(slug) ? slug : null;
@@ -120,11 +118,9 @@ export function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const activeCharacter = CHARACTERS[activeCharIdx];
-
-  // Apply root CSS character-accent & Screenagers HUD theme tokens dynamically
+  // Apply unified blue theme tokens cleanly
   useEffect(() => {
-    const t = CHARACTERS[activeCharIdx].theme;
+    const t = FEST_HERO.theme;
     const root = document.documentElement.style;
     root.setProperty('--bg-accent', t.bgAccent);
     root.setProperty('--ui-accent', t.uiAccent);
@@ -134,50 +130,7 @@ export function App() {
     root.setProperty('--surface-panel', t.surfacePanel);
     root.setProperty('--border-hairline', t.borderHairline);
     root.setProperty('--border-accent', t.borderAccent);
-  }, [activeCharIdx]);
-
-  const runDomPopBurst = useCallback(() => {
-    if (domBurstRef.current) {
-      gsap.killTweensOf(domBurstRef.current);
-      gsap.fromTo(
-        domBurstRef.current,
-        { scale: 0.25, opacity: 0.92 },
-        { scale: 6.4, opacity: 0, duration: 0.72, ease: 'power3.out' }
-      );
-    }
-
-    const targets = document.querySelectorAll('.chapter-panel.is-visible [data-pop]');
-    if (targets.length > 0) {
-      gsap.killTweensOf(targets);
-      gsap.fromTo(
-        targets,
-        { y: 18, scale: 0.94, opacity: 0.2 },
-        {
-          y: 0,
-          scale: 1,
-          opacity: 1,
-          duration: 0.56,
-          stagger: 0.04,
-          ease: 'back.out(1.75)',
-        }
-      );
-    }
   }, []);
-
-  const switchCharacter = useCallback(
-    (nextIndex?: number) => {
-      const targetIdx =
-        typeof nextIndex === 'number'
-          ? ((nextIndex % CHARACTERS.length) + CHARACTERS.length) % CHARACTERS.length
-          : (activeCharIdxRef.current + 1) % CHARACTERS.length;
-
-      activeCharIdxRef.current = targetIdx;
-      setActiveCharIdx(targetIdx);
-      stageRef.current?.setCharacter(targetIdx, true);
-      runDomPopBurst();
-    },
-    [runDomPopBurst]
-  );
 
   // Preloader progress + deterministic unlock
   useEffect(() => {
@@ -212,7 +165,7 @@ export function App() {
     };
   }, []);
 
-  // Three.js CinemaScrollStage + Lenis + ScrollTrigger + Screenagers Velocity Chromatic Shift (--vel-ca)
+  // Three.js CinemaScrollStage + Lenis + ScrollTrigger
   useEffect(() => {
     const mount = webglMountRef.current;
     const track = scrollTrackRef.current;
@@ -224,9 +177,6 @@ export function App() {
           .__setVideoReadyRatio;
         setter?.(ratio);
       },
-      onSubjectClick: () => {
-        switchCharacter();
-      },
       onControllerPress: (hs) => {
         const targetPage = getPageByHotspotId(hs.id);
         if (targetPage) {
@@ -235,8 +185,8 @@ export function App() {
       },
       onTelemetry: (t: StageTelemetry) => {
         setScrollProgress((prev) => (Math.abs(prev - t.scrollProgress) < 0.0005 ? prev : t.scrollProgress));
-        const frameNum = Math.min(480, Math.max(0, Math.round((t.scrollProgress / 0.83) * 480)));
-        setFrameLabel(`${String(frameNum).padStart(3, '0')} / 480`);
+        const frameNum = Math.min(240, Math.max(0, Math.round((t.scrollProgress / 0.83) * 240)));
+        setFrameLabel(`${String(frameNum).padStart(3, '0')} / 240`);
         setHoveredHotspot((prev) => (prev?.id === t.hoveredHotspot?.id ? prev : t.hoveredHotspot));
         setHoveredHotspotPos((prev) => {
           const next = t.hoveredHotspotScreen;
@@ -255,7 +205,6 @@ export function App() {
           }
           return next;
         });
-        setIsHoveringSubject((prev) => (prev === t.isHoveringSubject ? prev : t.isHoveringSubject));
       },
     });
     stageRef.current = stage;
@@ -271,13 +220,16 @@ export function App() {
     let velCa = 0;
 
     const syncScroll = () => {
-      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      const ratio = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+      const stageTrackHeight = scrollTrackRef.current?.offsetHeight || document.documentElement.scrollHeight;
+      const stageMaxScroll = Math.max(1, stageTrackHeight - window.innerHeight);
+      const ratio = Math.min(1, Math.max(0, window.scrollY / stageMaxScroll));
+      const overlap = Math.max(0, window.scrollY - stageMaxScroll);
       const delta = Math.abs(window.scrollY - lastY);
       lastY = window.scrollY;
       velCa = Math.min(1.6, velCa + delta * 0.015);
       document.documentElement.style.setProperty('--vel-ca', velCa.toFixed(3));
 
+      setFooterOverlapPx((prev) => (Math.abs(prev - overlap) < 1 ? prev : overlap));
       stage.setScroll(ratio);
       ScrollTrigger.update();
     };
@@ -335,7 +287,7 @@ export function App() {
       lenis.destroy();
       stage.dispose();
     };
-  }, [switchCharacter]);
+  }, []);
 
   // Smooth RAF cursor tracking
   useEffect(() => {
@@ -372,8 +324,9 @@ export function App() {
   }, []);
 
   const handleJumpToSection = useCallback((progress: number) => {
-    const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-    const targetY = progress * maxScroll;
+    const stageTrackHeight = scrollTrackRef.current?.offsetHeight || document.documentElement.scrollHeight;
+    const stageMaxScroll = Math.max(1, stageTrackHeight - window.innerHeight);
+    const targetY = progress * stageMaxScroll;
 
     if (lenisRef.current) {
       lenisRef.current.scrollTo(targetY, { duration: 1.15 });
@@ -402,6 +355,8 @@ export function App() {
     return 'CHAMBER FLOOR // DECK ACTIVE';
   }, [activeChapter]);
 
+  const footerClearFade = Math.max(0, 1 - footerOverlapPx / 85);
+
   const hoveredPage = useMemo(() => {
     if (!hoveredHotspot) return null;
     return getPageByHotspotId(hoveredHotspot.id);
@@ -412,17 +367,11 @@ export function App() {
     return getPageBySlug(activePageSlug);
   }, [activePageSlug]);
 
-  const cursorLabel = useMemo(() => {
-    if (hoveredHotspot) return '';
-    if (isHoveringSubject && scrollProgress < 0.80) return 'SWITCH HERO';
-    return '';
-  }, [hoveredHotspot, isHoveringSubject, scrollProgress]);
-
   const pctStr = String(Math.round(scrollProgress * 100)).padStart(3, '0');
 
   return (
     <>
-      {/* Cinematic Arcade Portal Entry (no loading bar) */}
+      {/* Cinematic Arcade Portal Entry */}
       <div className={`preloader ${preloaderDone ? 'is-done' : ''}`} aria-hidden={preloaderDone}>
         <div className="portal-entry__rings" aria-hidden="true">
           <span className="portal-ring is-outer" />
@@ -436,46 +385,45 @@ export function App() {
             ENTERING INTO
             <span>WORLD OF ARCADE</span>
           </div>
-          <div className="portal-entry__sub">INITIALIZING INFINITE PLAYVERSE</div>
+          <div className="portal-entry__sub">INITIALIZING PLAYVERSE</div>
         </div>
       </div>
 
-      {/* Subtle Architectural Film Grain & Top/Bottom Bezel Vignette */}
-      <div className="film-grain" aria-hidden="true" />
-      <div className="hud-bezel-shade" aria-hidden="true" />
-
-      {/* Custom Magnetic Cursor */}
+      {/* Custom Circular Scope Crosshair Cursor */}
       <div className="custom-cursor" aria-hidden="true">
         <div ref={cursorDotRef} className="cursor-dot" />
-        <div
-          ref={cursorRingRef}
-          className={`cursor-ring ${cursorLabel ? 'is-interactive' : ''}`}
-        >
-          {cursorLabel ? <span className="cursor-ring__label">{cursorLabel}</span> : null}
+        <div ref={cursorRingRef} className="cursor-ring">
+          <svg className="cursor-scope-svg" viewBox="0 0 36 36" fill="none">
+            <defs>
+              <linearGradient id="scopeStroke" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#80d4ff" />
+                <stop offset="100%" stopColor="#5e6ad2" />
+              </linearGradient>
+            </defs>
+            <circle cx="18" cy="18" r="9.5" stroke="url(#scopeStroke)" strokeWidth="2.1" />
+            <line x1="18" y1="2.5" x2="18" y2="11.5" stroke="url(#scopeStroke)" strokeWidth="2.1" strokeLinecap="round" />
+            <line x1="18" y1="24.5" x2="18" y2="33.5" stroke="url(#scopeStroke)" strokeWidth="2.1" strokeLinecap="round" />
+            <line x1="2.5" y1="18" x2="11.5" y2="18" stroke="url(#scopeStroke)" strokeWidth="2.1" strokeLinecap="round" />
+            <line x1="24.5" y1="18" x2="33.5" y2="18" stroke="url(#scopeStroke)" strokeWidth="2.1" strokeLinecap="round" />
+          </svg>
         </div>
       </div>
 
-      {/* Screenagers Outer HUD Frame + Nav Dock + Switcher */}
+      {/* Perimeter HUD Frame + Top-Right Nav Dock */}
       <Navbar
         onJumpToSection={handleJumpToSection}
-        activeChapter={activeChapter}
         scrollProgress={scrollProgress}
-        characters={CHARACTERS}
-        activeCharacterIndex={activeCharIdx}
-        onSelectCharacter={(idx) => switchCharacter(idx)}
-        onCycleCharacter={() => switchCharacter()}
         activePageSlug={activePageSlug}
         onOpenPage={openPage}
         onClosePage={closePage}
       />
 
-      {/* Scroll-Driven Three.js Canvas (Extracted Subject + Couch + Controller over Solid Accent) */}
+      {/* Scroll-Driven Three.js Canvas */}
       <div className="stage-viewport">
         <div ref={webglMountRef} className="webgl-mount" />
-        <div ref={domBurstRef} className="dom-burst-ring" aria-hidden="true" />
       </div>
 
-      {/* CHAPTER I: SCREENAGERS HERO STATEMENT & SUBJECT LOCK */}
+      {/* CHAPTER I: HERO STATEMENT (Behind-Character ARCADE AETHERIUM + Front Blue Lined ADVITIYA'27) */}
       <section
         className={`chapter-panel ${heroOpacity > 0.02 ? 'is-visible' : ''}`}
         style={{
@@ -486,45 +434,20 @@ export function App() {
       >
         <div className="hero-layer">
           <div />
-
-          <div className="hero-flank">
-            <div className="hero-side-card" data-pop>
-              <div className="sw-track">
-                <span className="sw-track-handle is-1" />
-                <span className="sw-track-handle is-2" />
-                <span className="sw-track-handle is-3" />
-                <span className="sw-track-handle is-4" />
-                <div className="sw-track-tag">{activeCharacter.codename}</div>
-                <div className="track-row__title">{activeCharacter.archetype}</div>
-                <p className="body-copy">{activeCharacter.hero.lead}</p>
-              </div>
-
-              <button
-                type="button"
-                className="cta-reticle"
-                onClick={() => switchCharacter()}
-              >
-                <span className="cta-tk is-tl" />
-                <span className="cta-tk is-br" />
-                <span>{activeCharacter.hero.subjectHint} // {activeCharacter.indexLabel}</span>
-              </button>
-            </div>
-          </div>
-
           <div className="hero-scan-word is-bottom" data-pop>
-            {activeCharacter.hero.headlineBottom}
+            {FEST_HERO.hero.headlineBottom}
           </div>
         </div>
       </section>
 
-      {/* CHAPTER II: ABOUT THE FEST (SHOULDER & COUCH ORBIT) */}
+      {/* CHAPTER II: ABOUT US & ARCADE AETHERIUM THEME STATS */}
       <section
         className={`chapter-panel ${aboutOpacity > 0.02 ? 'is-visible' : ''}`}
         style={{
           opacity: aboutOpacity,
           transform: `translate3d(0, ${(1 - aboutOpacity) * 20}px, 0) scale(${(0.985 + aboutOpacity * 0.015).toFixed(4)})`,
         }}
-        aria-label="About the Fest"
+        aria-label="About Us"
       >
         <div className="split-grid">
           <div className="sw-track" data-pop>
@@ -532,9 +455,9 @@ export function App() {
             <span className="sw-track-handle is-2" />
             <span className="sw-track-handle is-3" />
             <span className="sw-track-handle is-4" />
-            <div className="sw-track-tag">{activeCharacter.aboutFest.kicker}</div>
-            <h2 className="panel-heading">{activeCharacter.aboutFest.title}</h2>
-            <p className="body-copy">{activeCharacter.aboutFest.bodyLeft}</p>
+            <div className="sw-track-tag">{FEST_HERO.aboutFest.kicker}</div>
+            <h2 className="panel-heading">{FEST_HERO.aboutFest.title}</h2>
+            <p className="body-copy">{FEST_HERO.aboutFest.bodyLeft}</p>
           </div>
 
           <div />
@@ -545,10 +468,10 @@ export function App() {
               <span className="sw-track-handle is-2" />
               <span className="sw-track-handle is-3" />
               <span className="sw-track-handle is-4" />
-              <div className="sw-track-tag">ARENA TELEMETRY // 2026</div>
-              <p className="body-copy">{activeCharacter.aboutFest.bodyRight}</p>
+              <div className="sw-track-tag">{FEST_HERO.aboutFest.themeKicker}</div>
+              <p className="body-copy">{FEST_HERO.aboutFest.bodyRight}</p>
               <div className="stats-ledger">
-                {activeCharacter.aboutFest.stats.map((st) => (
+                {FEST_HERO.aboutFest.stats.map((st) => (
                   <div key={st.label} className="stat-cell">
                     <div className="stat-cell__val">{st.value}</div>
                     <div className="stat-cell__label">{st.label}</div>
@@ -560,66 +483,60 @@ export function App() {
         </div>
       </section>
 
-      {/* CHAPTER III: FEST TRACKS & WORKSHOPS (ARM DESCENT) */}
+      {/* CHAPTER III: OUR SPONSORS (BLANK LOGO TILES) & TEASER YT VIDEO HERO */}
       <section
         className={`chapter-panel ${tracksOpacity > 0.02 ? 'is-visible' : ''}`}
         style={{
           opacity: tracksOpacity,
           transform: `translate3d(0, ${(1 - tracksOpacity) * 20}px, 0) scale(${(0.985 + tracksOpacity * 0.015).toFixed(4)})`,
         }}
-        aria-label="Festival Tracks and Workshops"
+        aria-label="Sponsors and Teaser"
       >
         <div className="split-grid">
           <div className="tracks-col" data-pop>
-            <div className="sw-track" style={{ padding: '12px 16px' }}>
+            <div className="sw-track">
               <span className="sw-track-handle is-1" />
               <span className="sw-track-handle is-2" />
               <span className="sw-track-handle is-3" />
               <span className="sw-track-handle is-4" />
-              <div className="sw-track-tag">{activeCharacter.scrollTracks.kicker}</div>
-              <h2 className="panel-heading" style={{ marginBottom: 0 }}>
-                {activeCharacter.scrollTracks.title}
-              </h2>
-            </div>
-
-            {activeCharacter.scrollTracks.tracks.slice(0, 2).map((trk) => (
-              <div key={trk.code} className="track-row sw-track">
-                <span className="sw-track-handle is-1" />
-                <span className="sw-track-handle is-2" />
-                <span className="sw-track-handle is-3" />
-                <span className="sw-track-handle is-4" />
-                <div className="track-row__top">
-                  <span className="track-row__code">{trk.code}</span>
-                  <span className="track-row__tag">{trk.tag}</span>
-                </div>
-                <div className="track-row__title">{trk.title}</div>
-                <p className="body-copy">{trk.detail}</p>
+              <div className="sw-track-tag">{FEST_HERO.sponsorsSection.kicker}</div>
+              <h2 className="panel-heading">{FEST_HERO.sponsorsSection.title}</h2>
+              <p className="body-copy">{FEST_HERO.sponsorsSection.description}</p>
+              <div className="sponsor-grid" aria-label="Sponsor Placeholder Tiles">
+                {FEST_HERO.sponsorsSection.slots.map((slot) => (
+                  <div key={slot.id} className="sponsor-tile" aria-hidden="true" />
+                ))}
               </div>
-            ))}
+            </div>
           </div>
 
           <div />
 
           <div className="tracks-col" data-pop>
-            {activeCharacter.scrollTracks.tracks.slice(2, 4).map((trk) => (
-              <div key={trk.code} className="track-row sw-track">
-                <span className="sw-track-handle is-1" />
-                <span className="sw-track-handle is-2" />
-                <span className="sw-track-handle is-3" />
-                <span className="sw-track-handle is-4" />
-                <div className="track-row__top">
-                  <span className="track-row__code">{trk.code}</span>
-                  <span className="track-row__tag">{trk.tag}</span>
+            <div className="sw-track">
+              <span className="sw-track-handle is-1" />
+              <span className="sw-track-handle is-2" />
+              <span className="sw-track-handle is-3" />
+              <span className="sw-track-handle is-4" />
+              <div className="sw-track-tag">{FEST_HERO.teaserSection.kicker}</div>
+              <h2 className="panel-heading">{FEST_HERO.teaserSection.title}</h2>
+              <p className="body-copy">{FEST_HERO.teaserSection.description}</p>
+              <div className="teaser-video-slot">
+                <div className="teaser-play-badge" aria-hidden="true">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                    <path d="M4 2.8v10.4L13 8 4 2.8z" />
+                  </svg>
                 </div>
-                <div className="track-row__title">{trk.title}</div>
-                <p className="body-copy">{trk.detail}</p>
+                <span className="teaser-placeholder-label">
+                  {FEST_HERO.teaserSection.placeholderLabel}
+                </span>
               </div>
-            ))}
+            </div>
           </div>
         </div>
       </section>
 
-      {/* CHAPTER IV: PURE TOP-VIEW DUALSENSE COMMAND SURFACE */}
+      {/* CHAPTER IV: CENTERED UPPER "TACTICAL CONTROL DECK" ABOVE LOWERED 3D DUALSENSE */}
       <section
         className={`chapter-panel ${controllerOpacity > 0.02 ? 'is-visible' : ''}`}
         style={{
@@ -629,61 +546,61 @@ export function App() {
         aria-label="Controller Command Surface"
       >
         <div className="controller-hud">
-          <div data-pop style={{ alignSelf: 'flex-start' }}>
-            <div className="sw-track" style={{ padding: '12px 16px' }}>
+          <div className="controller-hud__top" data-pop>
+            <div className="sw-track" style={{ padding: '12px 24px', textAlign: 'center' }}>
               <span className="sw-track-handle is-1" />
               <span className="sw-track-handle is-2" />
               <span className="sw-track-handle is-3" />
               <span className="sw-track-handle is-4" />
-              <div className="sw-track-tag">{activeCharacter.controllerSection.kicker}</div>
+              <div className="sw-track-tag">{FEST_HERO.controllerSection.kicker}</div>
               <h2 className="panel-heading" style={{ marginBottom: 0 }}>
-                {activeCharacter.controllerSection.title}
+                {FEST_HERO.controllerSection.title}
               </h2>
             </div>
           </div>
 
-          <div className="controller-hud__bottom" data-pop>
+          <div
+            className="controller-hud__bottom"
+            style={{ opacity: footerClearFade }}
+            data-pop
+          >
             <div className="controller-instruction">
-              {activeCharacter.controllerSection.instruction}
+              {FEST_HERO.controllerSection.instruction}
             </div>
           </div>
         </div>
       </section>
 
-      {/* Screenagers Horizontal Marquee Band during Scroll Descent */}
+      {/* Outer-Frame Bounded Slightly Darker Blue Moving Banner (Far Right -> Far Left) with Black Text */}
       {marqueeOpacity > 0.02 ? (
         <div className="marquee-band" style={{ opacity: marqueeOpacity }} aria-hidden="true">
           <div className="marquee-track">
             <span>
-              ADVITIYA 2026 <b>//</b> SELECTED FEST TRACKS <b>//</b> {activeCharacter.codename}
-              <b>//</b> ESPORTS CIRCUIT <b>//</b> SYSTEMS HACKATHON <b>//</b> ROBOWARS ARENA
-              <b>//</b> SHADER & UX LABS <b>//</b> 72H CONTINUOUS ARENA
+              ADVITIYA&apos;27 <b>•</b> IIT ROPAR <b>•</b> ARCADE AETHERIUM <b>•</b> 50+ EVENTS
+              <b>•</b> 10 LAKHS+ PRIZE POOL <b>•</b> 5000+ PARTICIPANTS <b>•</b> 12-14 FEB <b>•</b>
             </span>
             <span>
-              ADVITIYA 2026 <b>//</b> SELECTED FEST TRACKS <b>//</b> {activeCharacter.codename}
-              <b>//</b> ESPORTS CIRCUIT <b>//</b> SYSTEMS HACKATHON <b>//</b> ROBOWARS ARENA
-              <b>//</b> SHADER & UX LABS <b>//</b> 72H CONTINUOUS ARENA
+              ADVITIYA&apos;27 <b>•</b> IIT ROPAR <b>•</b> ARCADE AETHERIUM <b>•</b> 50+ EVENTS
+              <b>•</b> 10 LAKHS+ PRIZE POOL <b>•</b> 5000+ PARTICIPANTS <b>•</b> 12-14 FEB <b>•</b>
             </span>
           </div>
         </div>
       ) : null}
 
-      {/* Screenagers Bottom-Left Scroll Telemetry (.tr) */}
-      <div className="tr" aria-hidden="true">
+      {/* Bottom-Left Scroll Progress Indicator (.tr) */}
+      <div className="tr" style={{ opacity: footerClearFade }} aria-hidden="true">
         <div className="tr-num">
           {pctStr}
           <small>%</small>
         </div>
         <div className="tr-next">{nextChapterLabel}</div>
-        <div className="tr-scroll">
-          FRM {frameLabel} // {activeCharacter.name}
-        </div>
+        <div className="tr-scroll">FRM {frameLabel}</div>
       </div>
 
       {/* Smooth Vertical Scroll Track */}
       <main ref={scrollTrackRef} className="scroll-experience" />
 
-      {/* Normal Small Non-Blinking Dots across all 13 Individual PS5 DualSense Controls */}
+      {/* Clean Small Non-Blinking Circular Dots across all 13 Individual PS5 DualSense Controls */}
       {buttonAnchors.length > 0 && !activePage
         ? buttonAnchors.map((anchor) => {
             const isHovered = hoveredHotspot?.id === anchor.id;
@@ -737,7 +654,7 @@ export function App() {
         );
       })() : null}
 
-      {/* Destination Page Overlay (Events, Merchandise, Contact Us, Accommodation, Workshops, or Coming Soon) */}
+      {/* Destination Page Overlay */}
       {activePage ? (
         activePage.slug === 'events' ? (
           <EventsPage onBack={closePage} />
@@ -751,12 +668,14 @@ export function App() {
           <WorkshopsPage onBack={closePage} />
         ) : activePage.slug === 'ca' ? (
           <CAPage onBack={closePage} />
+        ) : activePage.slug === 'our-team' ? (
+          <OurTeamPage onBack={closePage} />
         ) : (
           <ComingSoonPage page={activePage} onBack={closePage} />
         )
       ) : null}
 
-      {/* Blank Portal Rings Warp Transition Between Controller & Pages */}
+      {/* Portal Rings Warp Transition */}
       {portalState !== 'idle' ? (
         <div
           aria-hidden="true"

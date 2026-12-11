@@ -1,15 +1,9 @@
 import React from 'react';
-import { CharacterProfile } from '../data/characters';
 import { FEST_PAGES } from '../data/pages';
 
 export interface NavbarProps {
-  onJumpToSection: (progress: number, hotspotId?: string) => void;
-  activeChapter: number;
+  onJumpToSection: (progress: number) => void;
   scrollProgress: number;
-  characters: CharacterProfile[];
-  activeCharacterIndex: number;
-  onSelectCharacter: (index: number) => void;
-  onCycleCharacter?: () => void;
   activePageSlug: string | null;
   onOpenPage: (slug: string) => void;
   onClosePage: () => void;
@@ -18,9 +12,6 @@ export interface NavbarProps {
 export const Navbar: React.FC<NavbarProps> = ({
   onJumpToSection,
   scrollProgress,
-  characters,
-  activeCharacterIndex,
-  onSelectCharacter,
   activePageSlug,
   onOpenPage,
   onClosePage,
@@ -43,7 +34,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       {/* Left Edge Scroll Runner Indicator */}
       <div className="fr-run" aria-hidden="true" />
 
-      {/* Top Perimeter Bar */}
+      {/* Top Perimeter Bar: Left Brand + Top-Right Navigation Banner */}
       <header className="fr-top">
         <button
           type="button"
@@ -61,7 +52,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <span className="fr-logotype">ADVITIYA</span>
         </button>
 
-        {/* Top-Center Navigation Pocket */}
+        {/* Top-Right Navigation Pocket */}
         <nav className="fr-dock" aria-label="Festival Navigation">
           {FEST_PAGES.filter((page) => page.slug !== 'prefest').map((page) => {
             const isActive = activePageSlug === page.slug;
@@ -77,45 +68,6 @@ export const Navbar: React.FC<NavbarProps> = ({
             );
           })}
         </nav>
-
-        {/* Top-Right 4-Archetype Invert-Wipe Switcher Buttons */}
-        <div className="fr-switcher" role="group" aria-label="Character Deck Selector">
-          {characters.map((char, idx) => {
-            const isActive = idx === activeCharacterIndex;
-            return (
-              <button
-                key={char.id}
-                type="button"
-                className={`sw-tagbtn is-s ${isActive ? 'is-solid' : 'is-line'}`}
-                onClick={() => {
-                  onClosePage();
-                  onSelectCharacter(idx);
-                }}
-              >
-                <span className="sw-tagbtn-face is-plate">
-                  <span className="sw-tagbtn-grid" aria-hidden="true">
-                    <i />
-                  </span>
-                  <span className="sw-tagbtn-body">
-                    <span className="sw-tagbtn-label">
-                      {char.indexLabel} {char.name}
-                    </span>
-                  </span>
-                </span>
-                <span className="sw-tagbtn-face is-invert" aria-hidden="true">
-                  <span className="sw-tagbtn-grid">
-                    <i />
-                  </span>
-                  <span className="sw-tagbtn-body">
-                    <span className="sw-tagbtn-label">
-                      {char.indexLabel} {char.name}
-                    </span>
-                  </span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
       </header>
     </div>
   );

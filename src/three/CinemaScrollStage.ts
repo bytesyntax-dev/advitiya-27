@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { CHARACTERS, CharacterProfile } from '../data/characters';
+import { FEST_HERO } from '../data/characters';
 import { FEST_PAGES } from '../data/pages';
 
 export interface ControllerHotspot {
@@ -18,8 +18,7 @@ export interface ControllerHotspot {
 }
 
 /**
- * Unified 3D DualSense button zones in centered model local space (width [-1..1], height [-0.65..0.65]).
- * Shared across all 4 characters once the 3D GLB DualSense blends seamlessly over the video deck.
+ * Unified 3D DualSense button zones in centered model local space (width [-1..1], height [-0.69..0.69]).
  */
 export const CONTROLLER_HOTSPOTS: ControllerHotspot[] = [
   { id: 'L1', anchorId: 'L1', label: 'L1', lx: -0.545, ly: 0.625, lz: 0.25, radius: 0.19, isBumper: true },
@@ -37,7 +36,7 @@ export const CONTROLLER_HOTSPOTS: ControllerHotspot[] = [
   { id: 'R3', anchorId: 'R3', label: 'R3 Stick', lx: 0.315, ly: -0.005, lz: 0.41, radius: 0.175, isStick: true },
 ];
 
-/** Exact single-dot anchors projected directly from the 3D GLB controller onto the viewport (all 13 individual buttons) */
+/** Exact small-dot anchors projected directly from the 3D GLB controller onto the viewport (all 13 individual buttons) */
 const GLB_DOT_ANCHORS: Array<{ id: string; lx: number; ly: number; lz: number }> = [
   { id: 'L1', lx: -0.545, ly: 0.625, lz: 0.25 },
   { id: 'R1', lx: 0.545, ly: 0.625, lz: 0.25 },
@@ -64,102 +63,59 @@ export interface StageTelemetry {
   scrollProgress: number;
   videoTime: number;
   videoDuration: number;
-  activeCharacterIndex: number;
   hoveredHotspot: ControllerHotspot | null;
   hoveredHotspotScreen: { x: number; y: number } | null;
   controllerButtonAnchors: ButtonScreenAnchor[];
   pressedHotspot: ControllerHotspot | null;
   isControllerActive: boolean;
-  isHoveringSubject: boolean;
 }
 
 export interface StageCallbacks {
   onLoadProgress?: (ratio: number) => void;
   onTelemetry?: (telemetry: StageTelemetry) => void;
-  onSubjectClick?: () => void;
   onControllerPress?: (hotspot: ControllerHotspot) => void;
 }
 
-interface BurstParticleData {
-  vx: number;
-  vy: number;
-  vz: number;
-  speed: number;
-}
-
 const VIDEO_VERTEX_SHADER = /* glsl */ `
-  uniform float uBurstImpulse;
-  uniform float uBurstAge;
   varying vec2 vUv;
 
   void main() {
     vUv = uv;
-    vec3 pos = position;
-
-    vec2 centered = uv - 0.5;
-    float radial = length(centered);
-    float shockWave = sin(radial * 15.0 - uBurstAge * 20.0) * exp(-abs(radial - uBurstAge * 0.85) * 9.0) * uBurstImpulse;
-    pos.z += shockWave * 0.42;
-    pos.xy *= 1.0 + uBurstImpulse * 0.045;
-
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
 
 const VIDEO_FRAGMENT_SHADER = /* glsl */ `
   uniform sampler2D uVideoTex;
-  uniform vec3 uUiAccent;
+  uniform sampler2D uDepthTextTex;
   uniform vec3 uBgAccent;
-  uniform float uBurstImpulse;
+  uniform float uHeroTextAlpha;
   uniform float uVideoFade;
 
   varying vec2 vUv;
 
-  vec3 sampleCAS(vec2 uv) {
-    vec2 texel = vec2(1.0 / 1920.0, 1.0 / 1080.0);
-    vec3 c = texture2D(uVideoTex, uv).rgb;
-    vec3 n = texture2D(uVideoTex, clamp(uv + vec2(0.0, texel.y), 0.001, 0.999)).rgb;
-    vec3 s = texture2D(uVideoTex, clamp(uv - vec2(0.0, texel.y), 0.001, 0.999)).rgb;
-    vec3 e = texture2D(uVideoTex, clamp(uv + vec2(texel.x, 0.0), 0.001, 0.999)).rgb;
-    vec3 w = texture2D(uVideoTex, clamp(uv - vec2(texel.x, 0.0), 0.001, 0.999)).rgb;
-
-    vec3 minC = min(c, min(min(n, s), min(e, w)));
-    vec3 maxC = max(c, max(max(n, s), max(e, w)));
-    vec3 avg = (n + s + e + w) * 0.25;
-    vec3 sharpened = c + (c - avg) * 0.52;
-    return clamp(sharpened, minC * 0.95, maxC * 1.05);
-  }
-
   void main() {
     vec2 sampleUv = clamp(vUv, 0.001, 0.999);
 
-    vec3 fgRgb;
-    if (uBurstImpulse > 0.01) {
-      vec2 dir = normalize(vUv - 0.5 + 1e-4);
-      float shift = uBurstImpulse * 0.012;
-      float r = texture2D(uVideoTex, clamp(sampleUv + dir * shift, 0.001, 0.999)).r;
-      float g = sampleCAS(sampleUv).g;
-      float b = texture2D(uVideoTex, clamp(sampleUv - dir * shift, 0.001, 0.999)).b;
-      fgRgb = vec3(r, g, b);
-    } else {
-      fgRgb = sampleCAS(sampleUv);
-    }
+    // Top 2/3 of 1280x1080 packed frame is untouched raw 1280x720 video; bottom 1/3 is person mask
+    vec2 rawUv = vec2(sampleUv.x, 0.333333 + sampleUv.y * 0.666667);
+    vec2 maskUv = vec2(sampleUv.x, sampleUv.y * 0.333333);
 
-    // Perimeter softness into deep studio tone
-    float edgeX = smoothstep(0.0, 0.06, vUv.x) * smoothstep(1.0, 0.94, vUv.x);
-    float edgeY = smoothstep(0.0, 0.06, vUv.y) * smoothstep(1.0, 0.94, vUv.y);
-    float perimeterBlend = edgeX * edgeY;
+    vec3 rawRgb = texture2D(uVideoTex, rawUv).rgb;
+    float fgRaw = texture2D(uVideoTex, maskUv).r;
+    float fgMask = smoothstep(0.18, 0.55, fgRaw);
 
-    // Enhanced brightness & crisp detail without crushing dark tones or blowing highlights
-    vec3 lifted = fgRgb + vec3(0.022) * (1.0 - fgRgb);
-    vec3 litRgb = pow(max(lifted, vec3(0.0)), vec3(0.90)) * 1.14;
+    vec4 depthText = texture2D(uDepthTextTex, sampleUv);
+    float behindMask = depthText.a * uHeroTextAlpha * (1.0 - fgMask);
+    vec3 composited = mix(rawRgb, depthText.rgb, clamp(behindMask, 0.0, 1.0));
 
-    // When transitioning seamlessly into the 3D GLB DualSense, keep a dark studio desk fade underneath
-    float videoAlpha = perimeterBlend * uVideoFade;
-    vec3 finalRgb = mix(uBgAccent * 0.45, litRgb, videoAlpha);
-    finalRgb += uUiAccent * (uBurstImpulse * 0.14 * videoAlpha);
+    // Only feather the very top border seam where the shifted plane meets the stage background
+    float topBlend = smoothstep(1.0, 0.975, vUv.y);
+    float videoAlpha = topBlend * uVideoFade;
 
+    vec3 finalRgb = mix(uBgAccent, composited, videoAlpha);
     gl_FragColor = vec4(finalRgb, 1.0);
+    #include <colorspace_fragment>
   }
 `;
 
@@ -174,19 +130,24 @@ export class CinemaScrollStage {
   private pointerNdc = new THREE.Vector2(0, 0);
   private hotspotScreenVec = new THREE.Vector3();
 
-  private videos: HTMLVideoElement[] = [];
-  private videoCanvases: HTMLCanvasElement[] = [];
-  private videoContexts: CanvasRenderingContext2D[] = [];
-  private videoTextures: THREE.CanvasTexture[] = [];
-  private videoBlobUrls: Array<string | null> = new Array(CHARACTERS.length).fill(null);
-  private videoFetching: boolean[] = new Array(CHARACTERS.length).fill(false);
+  private videoEl!: HTMLVideoElement;
+  private videoCtx!: CanvasRenderingContext2D;
+  private videoTex!: THREE.CanvasTexture;
+  private videoBlobUrl: string | null = null;
   private stagingCanvas!: HTMLCanvasElement;
   private stagingCtx!: CanvasRenderingContext2D;
-  private videoReady: boolean[] = new Array(CHARACTERS.length).fill(false);
-  private lastPaintedTimes: number[] = new Array(CHARACTERS.length).fill(-1);
+  private videoReady = false;
+  private lastPaintedTime = -1;
+
+  private depthTextCanvas!: HTMLCanvasElement;
+  private depthTextTex!: THREE.CanvasTexture;
 
   private videoMesh!: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private videoUniforms!: Record<string, THREE.IUniform>;
+
+  // Equal vertical downward shift for both video & 3D controller so upper deck headline sits centered
+  private readonly videoShiftY = -0.22;
+  private modelShiftY = -0.183;
 
   // 3D GLB DualSense Controller Group, Attached bg.png Plane & Uniforms
   private dualsenseGroup = new THREE.Group();
@@ -196,7 +157,7 @@ export class CinemaScrollStage {
   private dualsenseMaterials: THREE.MeshStandardMaterial[] = [];
   private dualsenseBaseScale = 1.45;
   private dualsenseMatchScaleFactor = 0.87;
-  private dualsenseMatchY = -0.145;
+  private dualsenseMatchY = -0.328;
   private bgPlaneBaseScale = 1.0;
   private dualsenseShaderUniforms = {
     uGlbPressPos: { value: new THREE.Vector3(0, 0, 0) },
@@ -221,24 +182,11 @@ export class CinemaScrollStage {
   private dialRingMat!: THREE.MeshBasicMaterial;
   private dialTickMat!: THREE.LineBasicMaterial;
 
-  private burstPoints!: THREE.Points;
-  private burstPointsGeo!: THREE.BufferGeometry;
-  private burstPointsMat!: THREE.PointsMaterial;
-  private burstVelocities: BurstParticleData[] = [];
-  private burstActive = false;
-  private burstElapsed = 0;
-
-  private shockRingOuter!: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
-  private shockRingInner!: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
-
-  private activeCharIndex = 0;
   private targetScroll = 0;
   private smoothScroll = 0;
 
-  private bgAccentCurrent = new THREE.Color(CHARACTERS[0].theme.bgAccent);
-  private bgAccentTarget = new THREE.Color(CHARACTERS[0].theme.bgAccent);
-  private uiAccentCurrent = new THREE.Color(CHARACTERS[0].theme.uiAccent);
-  private uiAccentTarget = new THREE.Color(CHARACTERS[0].theme.uiAccent);
+  private readonly bgAccentColor = new THREE.Color(FEST_HERO.theme.bgAccent);
+  private readonly uiAccentColor = new THREE.Color(FEST_HERO.theme.uiAccent);
 
   private hoveredHotspot: ControllerHotspot | null = null;
   private pressedHotspot: ControllerHotspot | null = null;
@@ -249,7 +197,6 @@ export class CinemaScrollStage {
   private pressIsBumper = 0;
   private stickOffset = new THREE.Vector2(0, 0);
   private isDraggingStick = false;
-  private isHoveringSubject = false;
 
   private rafId = 0;
   private clock = new THREE.Clock();
@@ -267,7 +214,7 @@ export class CinemaScrollStage {
     const height = Math.max(1, container.clientHeight);
 
     this.scene = new THREE.Scene();
-    this.scene.background = this.bgAccentCurrent.clone();
+    this.scene.background = this.bgAccentColor.clone();
 
     this.camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 80);
     this.camera.position.set(0, 0, 6.2);
@@ -295,12 +242,12 @@ export class CinemaScrollStage {
     pmrem.dispose();
 
     this.setupLighting();
-    this.setupVideos();
+    this.createDepthTextTexture();
+    this.setupVideo();
     this.createVideoStage();
     this.createAttachedBgPlane();
     this.loadDualSenseGLB();
     this.createChamberDial();
-    this.createPopBurstRig();
     this.createAmbientSparks();
     this.fitVideoPlane(width, height);
 
@@ -308,10 +255,10 @@ export class CinemaScrollStage {
   }
 
   private setupLighting(): void {
-    const ambient = new THREE.AmbientLight(0xdce6f5, 0.20);
+    const ambient = new THREE.AmbientLight(0xdce6f5, 0.22);
     this.scene.add(ambient);
 
-    // Dramatic left-side studio key light for sculpted real shadows & highlights
+    // Dramatic left-side studio key light for sculpted shadows & highlights
     this.dualsenseKeyLight = new THREE.DirectionalLight(0xfff8ee, 2.55);
     this.dualsenseKeyLight.position.set(-5.2, 2.6, 3.8);
     this.dualsenseKeyLight.castShadow = true;
@@ -326,15 +273,89 @@ export class CinemaScrollStage {
     this.dualsenseKeyLight.shadow.normalBias = 0.02;
     this.scene.add(this.dualsenseKeyLight);
 
-    // Subtle cool right-side bounce fill so right curves retain form without washing shadows
-    const fill = new THREE.DirectionalLight(0x8bb6ff, 0.52);
+    const fill = new THREE.DirectionalLight(0x8bb6ff, 0.54);
     fill.position.set(4.5, -1.0, 2.6);
     this.scene.add(fill);
 
-    // Overhead silhouette separation rim light
-    this.dualsenseRimLight = new THREE.DirectionalLight(this.uiAccentCurrent.clone(), 0.72);
+    this.dualsenseRimLight = new THREE.DirectionalLight(this.uiAccentColor.clone(), 0.70);
     this.dualsenseRimLight.position.set(0.2, 4.0, -1.8);
     this.scene.add(this.dualsenseRimLight);
+  }
+
+  /** Renders monumental "ARCADE AETHERIUM" tight-tracked & vertically stretched behind silhouettes */
+  private createDepthTextTexture(): void {
+    this.depthTextCanvas = document.createElement('canvas');
+    this.depthTextCanvas.width = 2048;
+    this.depthTextCanvas.height = 1152;
+    this.depthTextTex = new THREE.CanvasTexture(this.depthTextCanvas);
+    this.depthTextTex.colorSpace = THREE.SRGBColorSpace;
+    this.depthTextTex.minFilter = THREE.LinearFilter;
+    this.depthTextTex.magFilter = THREE.LinearFilter;
+
+    const drawText = () => {
+      if (this.disposed) return;
+      const ctx = this.depthTextCanvas.getContext('2d')!;
+      const w = this.depthTextCanvas.width;
+      const h = this.depthTextCanvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const text = FEST_HERO.hero.headlineTop;
+      const scaleX = 0.72;
+      const scaleY = 1.85;
+      let fontSize = 184;
+
+      const measureTracked = (size: number) => {
+        ctx.font = `900 ${size}px "Unbounded", sans-serif`;
+        const track = -size * 0.055;
+        let total = 0;
+        for (let i = 0; i < text.length; i++) {
+          const ch = text[i];
+          const cw = ch === ' ' ? ctx.measureText(' ').width * 0.55 : ctx.measureText(ch).width;
+          total += cw + (i < text.length - 1 ? track : 0);
+        }
+        return total * scaleX;
+      };
+
+      while (fontSize > 60) {
+        if (measureTracked(fontSize) <= w * 0.9) break;
+        fontSize -= 4;
+      }
+
+      ctx.font = `900 ${fontSize}px "Unbounded", sans-serif`;
+      const track = -fontSize * 0.055;
+      let unscaledWidth = 0;
+      const advances: number[] = [];
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const cw = ch === ' ' ? ctx.measureText(' ').width * 0.55 : ctx.measureText(ch).width;
+        advances.push(cw);
+        unscaledWidth += cw + (i < text.length - 1 ? track : 0);
+      }
+
+      ctx.save();
+      ctx.translate(w * 0.5, h * 0.34);
+      ctx.scale(scaleX, scaleY);
+      ctx.fillStyle = '#f4f4f6';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+
+      let cursorX = -unscaledWidth * 0.5;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (ch !== ' ') {
+          ctx.fillText(ch, cursorX, 0);
+        }
+        cursorX += advances[i] + track;
+      }
+      ctx.restore();
+      this.depthTextTex.needsUpdate = true;
+    };
+
+    drawText();
+    if (document.fonts) {
+      void document.fonts.load('900 180px "Unbounded"').then(drawText);
+      void document.fonts.ready.then(drawText);
+    }
   }
 
   private createAttachedBgPlane(): void {
@@ -369,7 +390,6 @@ export class CinemaScrollStage {
       if (this.disposed) return;
 
       const root = gltf.scene;
-      // Compute bounds and normalize controller directly into [-1..1] local coordinates
       const box = new THREE.Box3().setFromObject(root);
       const center = box.getCenter(new THREE.Vector3());
       const size = box.getSize(new THREE.Vector3());
@@ -450,19 +470,19 @@ export class CinemaScrollStage {
     });
   }
 
-  private paintVideoToCanvas(idx: number): void {
-    const video = this.videos[idx];
-    const ctx = this.videoContexts[idx];
-    const tex = this.videoTextures[idx];
+  private paintVideoToCanvas(): void {
+    const video = this.videoEl;
+    const ctx = this.videoCtx;
+    const tex = this.videoTex;
     if (!video || !ctx || !tex || video.seeking || video.readyState < 2) return;
 
     const w = this.stagingCanvas.width;
     const h = this.stagingCanvas.height;
     this.stagingCtx.drawImage(video, 0, 0, w, h);
 
-    // Probe 9 points spread across the frame so uninitialized/black seek frames never overwrite the canvas
+    // Probe 9 points in top raw video portion (y in [0.15..0.55] of 1280x1080 packed canvas) so uninitialized/black seek frames never overwrite the canvas
     let brightSum = 0;
-    for (const fy of [0.22, 0.5, 0.78]) {
+    for (const fy of [0.15, 0.34, 0.52]) {
       for (const fx of [0.22, 0.5, 0.78]) {
         const px = this.stagingCtx.getImageData(Math.floor(w * fx), Math.floor(h * fy), 2, 2).data;
         brightSum += px[0] + px[1] + px[2] + px[4] + px[5] + px[6];
@@ -472,129 +492,104 @@ export class CinemaScrollStage {
 
     ctx.drawImage(this.stagingCanvas, 0, 0);
     tex.needsUpdate = true;
-    this.lastPaintedTimes[idx] = video.currentTime;
+    this.lastPaintedTime = video.currentTime;
   }
 
-  private async ensureVideoBlobLoaded(idx: number): Promise<void> {
-    if (this.disposed || this.videoBlobUrls[idx] || this.videoFetching[idx]) return;
-    this.videoFetching[idx] = true;
-    const char = CHARACTERS[idx];
-    const video = this.videos[idx];
-
-    try {
-      const resp = await fetch(char.videoSrc);
-      if (!resp.ok || this.disposed) return;
-      const blob = await resp.blob();
-      if (this.disposed) return;
-      const blobUrl = URL.createObjectURL(blob);
-      this.videoBlobUrls[idx] = blobUrl;
-      video.src = blobUrl;
-      video.load();
-    } catch {
-      if (!this.disposed && !video.src) {
-        video.src = char.videoSrc;
-        video.load();
-      }
-    } finally {
-      this.videoFetching[idx] = false;
-    }
-  }
-
-  private setupVideos(): void {
+  private setupVideo(): void {
     this.stagingCanvas = document.createElement('canvas');
-    this.stagingCanvas.width = 1920;
+    this.stagingCanvas.width = 1280;
     this.stagingCanvas.height = 1080;
     this.stagingCtx = this.stagingCanvas.getContext('2d', { willReadFrequently: true })!;
 
-    CHARACTERS.forEach((char, idx) => {
-      const video = document.createElement('video');
-      video.muted = true;
-      video.playsInline = true;
-      video.preload = 'auto';
-      video.setAttribute('playsinline', '');
-      video.setAttribute('webkit-playsinline', '');
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    video.setAttribute('playsinline', '');
+    video.setAttribute('webkit-playsinline', '');
 
-      const canvas = document.createElement('canvas');
-      canvas.width = 1920;
-      canvas.height = 1080;
-      const ctx = canvas.getContext('2d')!;
-      ctx.fillStyle = char.theme.bgAccent;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const canvas = document.createElement('canvas');
+    canvas.width = 1280;
+    canvas.height = 1080;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = FEST_HERO.theme.bgAccent;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.minFilter = THREE.LinearFilter;
-      tex.magFilter = THREE.LinearFilter;
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.generateMipmaps = false;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.generateMipmaps = false;
 
-      const markReady = () => {
-        if (!this.videoReady[idx]) {
-          this.videoReady[idx] = true;
-          // Prime Chromium's hardware video decoder so rapid scroll seeks never emit black frames
-          void video
-            .play()
-            .then(() => {
-              video.pause();
-              if (video.currentTime < 0.005) {
-                video.currentTime = 0.01;
-              }
-              this.paintVideoToCanvas(idx);
-            })
-            .catch(() => {
-              if (video.currentTime < 0.005) {
-                video.currentTime = 0.01;
-              }
-              this.paintVideoToCanvas(idx);
-            });
-          this.reportProgress();
-        }
-      };
+    const markReady = () => {
+      if (!this.videoReady) {
+        this.videoReady = true;
+        // Prime Chromium's hardware video decoder so rapid scroll seeks never emit black frames
+        void video
+          .play()
+          .then(() => {
+            video.pause();
+            if (video.currentTime < 0.005) {
+              video.currentTime = 0.015;
+            }
+            this.paintVideoToCanvas();
+          })
+          .catch(() => {
+            if (video.currentTime < 0.005) {
+              video.currentTime = 0.015;
+            }
+            this.paintVideoToCanvas();
+          });
+        this.callbacks.onLoadProgress?.(1);
+      }
+    };
 
-      video.addEventListener('loadeddata', () => {
-        this.paintVideoToCanvas(idx);
-        markReady();
-      });
-      video.addEventListener('canplay', markReady);
-      video.addEventListener('seeked', () => {
-        this.paintVideoToCanvas(idx);
-      });
-
-      this.videos.push(video);
-      this.videoCanvases.push(canvas);
-      this.videoContexts.push(ctx);
-      this.videoTextures.push(tex);
+    video.addEventListener('loadeddata', () => {
+      this.paintVideoToCanvas();
+      markReady();
+    });
+    video.addEventListener('canplay', markReady);
+    video.addEventListener('seeked', () => {
+      this.paintVideoToCanvas();
     });
 
-    // Fetch active hero video cleanly into RAM Blob first (zero 206 range stalls), then queue remaining sequentially
+    this.videoEl = video;
+    this.videoCtx = ctx;
+    this.videoTex = tex;
+
+    // Fetch single scene video cleanly into memory Blob for instant seek with zero range stalls
     void (async () => {
-      for (let i = 0; i < CHARACTERS.length; i++) {
-        if (this.disposed) break;
-        await this.ensureVideoBlobLoaded(i);
+      try {
+        const resp = await fetch(FEST_HERO.videoSrc);
+        if (!resp.ok || this.disposed) return;
+        const blob = await resp.blob();
+        if (this.disposed) return;
+        this.videoBlobUrl = URL.createObjectURL(blob);
+        video.src = this.videoBlobUrl;
+        video.load();
+      } catch {
+        if (!this.disposed) {
+          video.src = FEST_HERO.videoSrc;
+          video.load();
+        }
       }
     })();
 
     window.setTimeout(() => {
-      if (!this.disposed) this.reportProgress();
+      if (!this.disposed) {
+        this.callbacks.onLoadProgress?.(this.videoReady ? 1 : 0.65);
+      }
     }, 650);
-  }
-
-  private reportProgress(): void {
-    const readyCount = this.videoReady.filter(Boolean).length;
-    const primaryReady = this.videoReady[0] ? 0.65 : 0.15;
-    const ratio = Math.min(1, primaryReady + (readyCount / CHARACTERS.length) * 0.35);
-    this.callbacks.onLoadProgress?.(this.videoReady[0] ? 1 : ratio);
   }
 
   private createVideoStage(): void {
     const geometry = new THREE.PlaneGeometry(16, 9, 64, 36);
-    const char = CHARACTERS[0];
 
     this.videoUniforms = {
-      uVideoTex: { value: this.videoTextures[0] },
-      uBgAccent: { value: new THREE.Color(char.theme.bgAccent) },
-      uUiAccent: { value: new THREE.Color(char.theme.uiAccent) },
-      uBurstImpulse: { value: 0 },
-      uBurstAge: { value: 0 },
+      uVideoTex: { value: this.videoTex },
+      uDepthTextTex: { value: this.depthTextTex },
+      uBgAccent: { value: this.bgAccentColor.clone() },
+      uHeroTextAlpha: { value: 1 },
       uVideoFade: { value: 1 },
     };
 
@@ -606,7 +601,7 @@ export class CinemaScrollStage {
     });
 
     this.videoMesh = new THREE.Mesh(geometry, material);
-    this.videoMesh.position.set(0, 0, -0.95);
+    this.videoMesh.position.set(0, this.videoShiftY, -0.95);
     this.scene.add(this.videoMesh);
   }
 
@@ -671,7 +666,7 @@ export class CinemaScrollStage {
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
 
     this.ambientSparkMat = new THREE.PointsMaterial({
-      color: this.uiAccentCurrent.clone(),
+      color: this.uiAccentColor.clone(),
       size: 0.030,
       transparent: true,
       opacity: 0.45,
@@ -681,149 +676,6 @@ export class CinemaScrollStage {
 
     this.ambientSparks = new THREE.Points(geo, this.ambientSparkMat);
     this.scene.add(this.ambientSparks);
-  }
-
-  private createPopBurstRig(): void {
-    const count = 240;
-    const positions = new Float32Array(count * 3);
-    const colors = new Float32Array(count * 3);
-    const accent = new THREE.Color(CHARACTERS[0].theme.uiAccent);
-    const white = new THREE.Color('#ffffff');
-
-    for (let i = 0; i < count; i++) {
-      positions[i * 3] = 0;
-      positions[i * 3 + 1] = 0;
-      positions[i * 3 + 2] = 0.22;
-
-      const angle = Math.random() * Math.PI * 2;
-      const speed = 2.6 + Math.random() * 6.5;
-
-      this.burstVelocities.push({
-        vx: Math.cos(angle),
-        vy: Math.sin(angle),
-        vz: (Math.random() - 0.5) * 1.1,
-        speed,
-      });
-
-      const mixCol = i % 3 === 0 ? white : accent;
-      colors[i * 3] = mixCol.r;
-      colors[i * 3 + 1] = mixCol.g;
-      colors[i * 3 + 2] = mixCol.b;
-    }
-
-    this.burstPointsGeo = new THREE.BufferGeometry();
-    this.burstPointsGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    this.burstPointsGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-
-    this.burstPointsMat = new THREE.PointsMaterial({
-      size: 0.068,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    this.burstPoints = new THREE.Points(this.burstPointsGeo, this.burstPointsMat);
-    this.burstPoints.visible = false;
-    this.scene.add(this.burstPoints);
-
-    const outerGeo = new THREE.RingGeometry(0.96, 1.0, 96);
-    const outerMat = new THREE.MeshBasicMaterial({
-      color: accent.clone(),
-      transparent: true,
-      opacity: 0,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    this.shockRingOuter = new THREE.Mesh(outerGeo, outerMat);
-    this.shockRingOuter.position.z = 0.25;
-    this.shockRingOuter.visible = false;
-    this.scene.add(this.shockRingOuter);
-
-    const innerGeo = new THREE.RingGeometry(0.92, 0.99, 96);
-    const innerMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color('#ffffff'),
-      transparent: true,
-      opacity: 0,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    this.shockRingInner = new THREE.Mesh(innerGeo, innerMat);
-    this.shockRingInner.position.z = 0.26;
-    this.shockRingInner.visible = false;
-    this.scene.add(this.shockRingInner);
-  }
-
-  public triggerPopBurst(): void {
-    this.burstActive = true;
-    this.burstElapsed = 0;
-
-    const char: CharacterProfile = CHARACTERS[this.activeCharIndex];
-    const accent = new THREE.Color(char.theme.uiAccent);
-    const bone = new THREE.Color('#ffffff');
-
-    const posAttr = this.burstPointsGeo.getAttribute('position') as THREE.BufferAttribute;
-    const colAttr = this.burstPointsGeo.getAttribute('color') as THREE.BufferAttribute;
-
-    for (let i = 0; i < this.burstVelocities.length; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const r0 = 0.08 + Math.random() * 0.28;
-      posAttr.setXYZ(i, Math.cos(angle) * r0, Math.sin(angle) * r0, 0.24);
-
-      this.burstVelocities[i].vx = Math.cos(angle);
-      this.burstVelocities[i].vy = Math.sin(angle);
-      this.burstVelocities[i].vz = (Math.random() - 0.35) * 1.4;
-      this.burstVelocities[i].speed = 3.0 + Math.random() * 6.8;
-
-      const c = i % 3 === 0 ? bone : accent;
-      colAttr.setXYZ(i, c.r, c.g, c.b);
-    }
-
-    posAttr.needsUpdate = true;
-    colAttr.needsUpdate = true;
-
-    this.burstPoints.visible = true;
-    this.burstPointsMat.opacity = 1;
-
-    this.shockRingOuter.visible = true;
-    this.shockRingOuter.material.color.copy(accent);
-    this.shockRingOuter.material.opacity = 0.92;
-    this.shockRingOuter.scale.setScalar(0.18);
-
-    this.shockRingInner.visible = true;
-    this.shockRingInner.material.color.copy(bone);
-    this.shockRingInner.material.opacity = 0.85;
-    this.shockRingInner.scale.setScalar(0.10);
-  }
-
-  public setCharacter(index: number, withBurst = true): void {
-    const safeIdx = ((index % CHARACTERS.length) + CHARACTERS.length) % CHARACTERS.length;
-    if (safeIdx === this.activeCharIndex && !withBurst) return;
-
-    this.activeCharIndex = safeIdx;
-    const char = CHARACTERS[safeIdx];
-
-    this.bgAccentTarget.set(char.theme.bgAccent);
-    this.uiAccentTarget.set(char.theme.uiAccent);
-
-    const newVideo = this.videos[safeIdx];
-    const newTex = this.videoTextures[safeIdx];
-    const duration = newVideo.duration && Number.isFinite(newVideo.duration) ? newVideo.duration : 10;
-    const scrubRatio = THREE.MathUtils.clamp(this.smoothScroll / 0.83, 0, 1);
-    const targetTime = scrubRatio * Math.max(0.05, duration - 0.04);
-
-    if (!this.videoBlobUrls[safeIdx]) {
-      void this.ensureVideoBlobLoaded(safeIdx);
-    }
-    if (newVideo.readyState >= 1) {
-      newVideo.currentTime = Math.max(0.005, targetTime);
-    }
-    this.paintVideoToCanvas(safeIdx);
-    this.videoUniforms.uVideoTex.value = newTex;
-
-    if (withBurst) {
-      this.triggerPopBurst();
-    }
   }
 
   public setScroll(progress: number): void {
@@ -870,7 +722,6 @@ export class CinemaScrollStage {
 
     const isControllerMode = this.smoothScroll >= 0.86;
     if (isControllerMode) {
-      this.isHoveringSubject = false;
       const localPt = this.getDualSenseLocalHit(clientX, clientY);
       if (localPt) {
         const hs = this.findClosestGlbHotspot(localPt);
@@ -885,43 +736,36 @@ export class CinemaScrollStage {
       }
     } else {
       this.hoveredHotspot = null;
-      const centerDist = Math.hypot(this.pointerNdc.x * 0.9, this.pointerNdc.y);
-      this.isHoveringSubject = centerDist < 0.45;
     }
   }
 
   public handlePointerDown(clientX: number, clientY: number): void {
     const isControllerMode = this.smoothScroll >= 0.86;
-    if (isControllerMode) {
-      const localPt = this.getDualSenseLocalHit(clientX, clientY);
-      if (!localPt) return;
-      const hs = this.findClosestGlbHotspot(localPt);
-      if (hs) {
-        this.pressedHotspot = hs;
-        this.pressLocal.set(hs.lx, hs.ly, hs.lz);
-        this.pressRadius = hs.radius;
-        this.pressIsBumper = hs.isBumper ? 1 : 0;
-        this.targetPressStrength = 1.0;
-        this.isDraggingStick = Boolean(hs.isStick);
+    if (!isControllerMode) return;
 
-        // Apply tangible physical 3D torque & recoil velocity on DualSense click
-        this.glbVelRotY += hs.lx * 0.95;
-        this.glbVelRotX -= hs.ly * 1.15;
-        this.glbVelPosZ -= 0.72;
+    const localPt = this.getDualSenseLocalHit(clientX, clientY);
+    if (!localPt) return;
+    const hs = this.findClosestGlbHotspot(localPt);
+    if (hs) {
+      this.pressedHotspot = hs;
+      this.pressLocal.set(hs.lx, hs.ly, hs.lz);
+      this.pressRadius = hs.radius;
+      this.pressIsBumper = hs.isBumper ? 1 : 0;
+      this.targetPressStrength = 1.0;
+      this.isDraggingStick = Boolean(hs.isStick);
 
-        if (hs.isStick) {
-          const dx = THREE.MathUtils.clamp((localPt.x - hs.lx) / hs.radius, -1, 1);
-          const dy = THREE.MathUtils.clamp((localPt.y - hs.ly) / hs.radius, -1, 1);
-          this.stickOffset.set(dx, dy);
-        }
+      // Physical 3D torque & recoil on DualSense click
+      this.glbVelRotY += hs.lx * 0.95;
+      this.glbVelRotX -= hs.ly * 1.15;
+      this.glbVelPosZ -= 0.72;
 
-        this.callbacks.onControllerPress?.(hs);
+      if (hs.isStick) {
+        const dx = THREE.MathUtils.clamp((localPt.x - hs.lx) / hs.radius, -1, 1);
+        const dy = THREE.MathUtils.clamp((localPt.y - hs.ly) / hs.radius, -1, 1);
+        this.stickOffset.set(dx, dy);
       }
-    } else {
-      const centerDist = Math.hypot(this.pointerNdc.x * 0.9, this.pointerNdc.y);
-      if (centerDist < 0.48) {
-        this.callbacks.onSubjectClick?.();
-      }
+
+      this.callbacks.onControllerPress?.(hs);
     }
   }
 
@@ -933,10 +777,9 @@ export class CinemaScrollStage {
   private fitVideoPlane(width: number, height: number): void {
     const aspect = width / Math.max(1, height);
     const vFovRad = THREE.MathUtils.degToRad(this.camera.fov);
-    const visibleHeight = 2 * Math.tan(vFovRad / 2) * this.camera.position.z;
+    const visibleHeight = 2 * Math.tan(vFovRad / 2) * (this.camera.position.z + 0.95);
     const visibleWidth = visibleHeight * aspect;
 
-    // Cover scaling matching the bright UHD studio stage
     const videoAspect = 16 / 9;
     let planeW = visibleWidth * 1.03;
     let planeH = planeW / videoAspect;
@@ -948,22 +791,24 @@ export class CinemaScrollStage {
 
     const scale = planeW / 16;
     this.videoMesh.scale.set(scale, scale, 1);
+    this.videoMesh.position.set(0, this.videoShiftY, -0.95);
 
-    // Oversized cover scale (2.15x) on attached bg.png plane so 3D tilt/recoil never exposes bare edges
     this.bgPlaneBaseScale = (planeW * 2.15) / 16;
     if (this.bgPlaneMesh) {
       this.bgPlaneMesh.scale.set(this.bgPlaneBaseScale, this.bgPlaneBaseScale, 1);
     }
 
-    // Hero DualSense scale vs exact final video controller width/Y match
-    const targetGlbWorldW = Math.min(planeW * 0.44, visibleWidth * 0.58);
+    const perspectiveRatio = (this.camera.position.z - 0.24) / (this.camera.position.z + 0.95);
+    this.modelShiftY = this.videoShiftY * perspectiveRatio;
+
+    const heroVisibleW = 2 * Math.tan(vFovRad / 2) * this.camera.position.z * aspect;
+    const targetGlbWorldW = Math.min(planeW * perspectiveRatio * 0.44, heroVisibleW * 0.56);
     this.dualsenseBaseScale = targetGlbWorldW / 2.0;
 
-    // Match width (~45.8% of videoMesh at z=-0.95) & vertical center projected cleanly onto z=+0.24
-    const perspectiveRatio = (this.camera.position.z - 0.24) / (this.camera.position.z + 0.95);
+    // 1:1 width (~45.8% of videoMesh at z=-0.95) & equal downward Y shift projected onto z=+0.24
     const matchWorldW = planeW * 0.458 * perspectiveRatio;
     this.dualsenseMatchScaleFactor = (matchWorldW / 2.0) / Math.max(0.001, this.dualsenseBaseScale);
-    this.dualsenseMatchY = -0.0253 * planeW * perspectiveRatio;
+    this.dualsenseMatchY = -0.0253 * planeW * perspectiveRatio + this.modelShiftY;
   }
 
   public resize(): void {
@@ -974,55 +819,6 @@ export class CinemaScrollStage {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
     this.fitVideoPlane(width, height);
-  }
-
-  private updatePopBurst(dt: number): void {
-    if (!this.burstActive) {
-      this.videoUniforms.uBurstImpulse.value = THREE.MathUtils.lerp(
-        this.videoUniforms.uBurstImpulse.value,
-        0,
-        Math.min(1, dt * 10)
-      );
-      return;
-    }
-
-    this.burstElapsed += dt;
-    const duration = 0.82;
-    const t = THREE.MathUtils.clamp(this.burstElapsed / duration, 0, 1);
-
-    const impulse = Math.exp(-t * 5.2) * Math.sin((1 - t) * Math.PI);
-    this.videoUniforms.uBurstImpulse.value = Math.max(0, impulse);
-    this.videoUniforms.uBurstAge.value = t;
-
-    const posAttr = this.burstPointsGeo.getAttribute('position') as THREE.BufferAttribute;
-    const drag = Math.exp(-t * 2.2);
-    for (let i = 0; i < this.burstVelocities.length; i++) {
-      const p = this.burstVelocities[i];
-      const step = p.speed * drag * dt;
-      posAttr.setXYZ(
-        i,
-        posAttr.getX(i) + p.vx * step,
-        posAttr.getY(i) + p.vy * step,
-        posAttr.getZ(i) + p.vz * step
-      );
-    }
-    posAttr.needsUpdate = true;
-    this.burstPointsMat.opacity = (1 - t) * (1 - t);
-
-    const ringEase = 1 - Math.pow(1 - t, 3);
-    this.shockRingOuter.scale.setScalar(0.18 + ringEase * 4.0);
-    this.shockRingOuter.material.opacity = (1 - t) * 0.78;
-
-    this.shockRingInner.scale.setScalar(0.1 + ringEase * 2.7);
-    this.shockRingInner.material.opacity = (1 - t) * 0.7;
-
-    if (t >= 1) {
-      this.burstActive = false;
-      this.burstPoints.visible = false;
-      this.shockRingOuter.visible = false;
-      this.shockRingInner.visible = false;
-      this.videoUniforms.uBurstImpulse.value = 0;
-    }
   }
 
   private animate = (): void => {
@@ -1038,17 +834,7 @@ export class CinemaScrollStage {
       1 - Math.exp(-dt * 9.0)
     );
 
-    const colorBlend = 1 - Math.exp(-dt * 6.0);
-    this.bgAccentCurrent.lerp(this.bgAccentTarget, colorBlend);
-    this.uiAccentCurrent.lerp(this.uiAccentTarget, colorBlend);
-
-    (this.scene.background as THREE.Color).copy(this.bgAccentCurrent);
-    this.videoUniforms.uBgAccent.value.copy(this.bgAccentCurrent);
-    this.videoUniforms.uUiAccent.value.copy(this.uiAccentCurrent);
-    this.dualsenseRimLight.color.copy(this.uiAccentCurrent);
-
-    // Sync 48fps optical-flow enhanced video canvas smoothly up to 83% scroll (zero black-seek glitches)
-    const activeVideo = this.videos[this.activeCharIndex];
+    const activeVideo = this.videoEl;
     const duration =
       activeVideo && activeVideo.duration && Number.isFinite(activeVideo.duration)
         ? activeVideo.duration
@@ -1062,13 +848,16 @@ export class CinemaScrollStage {
         activeVideo.currentTime = desiredTime;
       } else if (
         !activeVideo.seeking &&
-        Math.abs(activeVideo.currentTime - (this.lastPaintedTimes[this.activeCharIndex] ?? -1)) > 0.002
+        Math.abs(activeVideo.currentTime - this.lastPaintedTime) > 0.002
       ) {
-        this.paintVideoToCanvas(this.activeCharIndex);
+        this.paintVideoToCanvas();
       }
     }
 
-    // 1:1 Size-Matched Handoff + Hero Zoom-In:
+    // Fade behind-character ADVITIYA smoothly out over 0.0 -> 0.22 alongside front AETHERIUM
+    this.videoUniforms.uHeroTextAlpha.value = 1.0 - THREE.MathUtils.smoothstep(this.smoothScroll, 0.03, 0.22);
+
+    // 1:1 Size-Matched Handoff + Hero Zoom-In, shifted cleanly downward so "TACTICAL CONTROL DECK" sits centered above
     // Keep video visible if DualSense GLB hasn't finished loading so screen never goes black
     const glbReady = this.dualsenseMeshes.length > 0;
     const bgBlend = glbReady ? THREE.MathUtils.smoothstep(this.smoothScroll, 0.822, 0.852) : 0;
@@ -1078,9 +867,6 @@ export class CinemaScrollStage {
     this.videoUniforms.uVideoFade.value = 1.0 - bgBlend;
     if (this.videoMesh) {
       this.videoMesh.visible = bgBlend < 0.995;
-      const planeW = this.bgPlaneBaseScale * (16 / 2.15);
-      const baseVidScale = planeW / 16;
-      this.videoMesh.scale.set(baseVidScale, baseVidScale, 1);
     }
 
     this.pressStrength = THREE.MathUtils.lerp(
@@ -1092,7 +878,6 @@ export class CinemaScrollStage {
       this.stickOffset.lerp(new THREE.Vector2(0, 0), 1 - Math.exp(-dt * 12));
     }
 
-    // Update attached bg.png + 3D controller.glb zoom-in rig & spring physics
     this.dualsenseGroup.visible = bgBlend > 0.01;
     if (this.bgPlaneMesh) {
       const bgMat = this.bgPlaneMesh.material;
@@ -1112,7 +897,6 @@ export class CinemaScrollStage {
     }
 
     if (this.dualsenseMeshes.length > 0) {
-      // Appears only once video controller has reached the matched size at 0.83
       this.dualsenseModelContainer.visible = bgBlend > 0.45;
 
       const hoverTiltX = -this.pointerNdc.y * 0.11 * zoomT;
@@ -1120,7 +904,6 @@ export class CinemaScrollStage {
       const floatBreathY = Math.sin(elapsed * 1.45) * 0.011 * zoomT;
       const basePitch = THREE.MathUtils.lerp(0.02, 0.055, zoomT);
 
-      // Damped spring integration for physical click torque + recoil (moves controller & attached bg.png as one unit)
       const springK = 145;
       const damp = 14;
       this.glbVelRotX += ((hoverTiltX - this.glbRotX) * springK - this.glbVelRotX * damp) * dt;
@@ -1131,14 +914,13 @@ export class CinemaScrollStage {
       this.glbRotY += this.glbVelRotY * dt;
       this.glbPosZ += this.glbVelPosZ * dt;
 
-      // Entire dualsenseGroup (controller + attached bg.png) rotates & recoils together
       this.dualsenseGroup.rotation.set(this.glbRotX + basePitch, this.glbRotY, 0);
       this.dualsenseGroup.position.set(0, floatBreathY, this.glbPosZ);
 
-      // Starts at exact video controller size & vertical center, then zooms in smoothly to settled deck scale
       const modelScale = THREE.MathUtils.lerp(this.dualsenseMatchScaleFactor, 1.0, zoomT);
       const modelZ = THREE.MathUtils.lerp(0.18, 0.24, zoomT);
-      const modelY = THREE.MathUtils.lerp(this.dualsenseMatchY, -0.055, zoomT);
+      const settledY = -0.055 + this.modelShiftY;
+      const modelY = THREE.MathUtils.lerp(this.dualsenseMatchY, settledY, zoomT);
       this.dualsenseModelContainer.position.set(0, modelY, modelZ);
       this.dualsenseModelContainer.scale.setScalar(this.dualsenseBaseScale * modelScale);
 
@@ -1152,25 +934,29 @@ export class CinemaScrollStage {
     }
 
     this.dialGroup.rotation.z = elapsed * 0.025 + this.smoothScroll * 1.4;
-    this.dialTickMat.color.copy(this.uiAccentCurrent);
+    this.dialTickMat.color.copy(this.uiAccentColor);
 
     if (this.ambientSparks) {
-      const attr = this.ambientSparkMat ? this.ambientSparks.geometry.getAttribute('position') as THREE.BufferAttribute : null;
-      if (attr) {
-        for (let i = 0; i < this.ambientSparkSeeds.length; i++) {
-          const s = this.ambientSparkSeeds[i];
-          s.y += s.speed * dt;
-          if (s.y > 2.7) s.y = -2.7;
-          const swayX = Math.sin(elapsed * 0.8 + s.phase) * 0.12 + this.pointerNdc.x * 0.16;
-          const swayY = this.pointerNdc.y * 0.1;
-          attr.setXYZ(i, s.x + swayX, s.y + swayY, s.z);
+      this.ambientSparks.visible = bgBlend > 0.1;
+      if (this.ambientSparks.visible) {
+        const attr = this.ambientSparkMat
+          ? (this.ambientSparks.geometry.getAttribute('position') as THREE.BufferAttribute)
+          : null;
+        if (attr) {
+          for (let i = 0; i < this.ambientSparkSeeds.length; i++) {
+            const s = this.ambientSparkSeeds[i];
+            s.y += s.speed * dt;
+            if (s.y > 2.7) s.y = -2.7;
+            const swayX = Math.sin(elapsed * 0.8 + s.phase) * 0.12 + this.pointerNdc.x * 0.16;
+            const swayY = this.pointerNdc.y * 0.1;
+            attr.setXYZ(i, s.x + swayX, s.y + swayY, s.z);
+          }
+          attr.needsUpdate = true;
         }
-        attr.needsUpdate = true;
+        this.ambientSparkMat.color.copy(this.uiAccentColor);
       }
-      this.ambientSparkMat.color.copy(this.uiAccentCurrent);
     }
 
-    // Parallax quiets gently in 3D controller view so button clicks stay dead-on
     const parallaxGain = 1 - zoomT * 0.85;
     const camX = this.pointerNdc.x * 0.14 * parallaxGain;
     const camY = this.pointerNdc.y * 0.09 * parallaxGain;
@@ -1186,10 +972,8 @@ export class CinemaScrollStage {
     );
     this.camera.lookAt(0, 0, 0);
 
-    this.updatePopBurst(dt);
     this.renderer.render(this.scene, this.camera);
 
-    // Project all 13 unified GLB button anchors & active hovered control into DOM pixels
     let hoveredHotspotScreen: { x: number; y: number } | null = null;
     const controllerButtonAnchors: ButtonScreenAnchor[] = [];
     if (this.smoothScroll >= 0.86 && this.dualsenseModelContainer.visible) {
@@ -1216,20 +1000,17 @@ export class CinemaScrollStage {
       }
     }
 
-    // Unused FEST_PAGES reference guard kept clean if needed
     void FEST_PAGES;
 
     this.callbacks.onTelemetry?.({
       scrollProgress: this.smoothScroll,
       videoTime: activeVideo ? activeVideo.currentTime : 0,
       videoDuration: duration,
-      activeCharacterIndex: this.activeCharIndex,
       hoveredHotspot: this.hoveredHotspot,
       hoveredHotspotScreen,
       controllerButtonAnchors,
       pressedHotspot: this.pressedHotspot,
       isControllerActive: this.smoothScroll >= 0.86,
-      isHoveringSubject: this.isHoveringSubject,
     });
   };
 
@@ -1237,15 +1018,14 @@ export class CinemaScrollStage {
     this.disposed = true;
     window.cancelAnimationFrame(this.rafId);
 
-    this.videos.forEach((v) => {
-      v.pause();
-      v.removeAttribute('src');
-      v.load();
-    });
-    this.videoBlobUrls.forEach((url) => {
-      if (url) URL.revokeObjectURL(url);
-    });
-    this.videoTextures.forEach((t) => t.dispose());
+    if (this.videoEl) {
+      this.videoEl.pause();
+      this.videoEl.removeAttribute('src');
+      this.videoEl.load();
+    }
+    if (this.videoBlobUrl) URL.revokeObjectURL(this.videoBlobUrl);
+    if (this.videoTex) this.videoTex.dispose();
+    if (this.depthTextTex) this.depthTextTex.dispose();
 
     this.scene.traverse((obj) => {
       if ((obj as THREE.Mesh).geometry) {
