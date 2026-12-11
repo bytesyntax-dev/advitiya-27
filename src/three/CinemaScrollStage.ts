@@ -183,6 +183,7 @@ export class CinemaScrollStage {
   private stagingCanvas!: HTMLCanvasElement;
   private stagingCtx!: CanvasRenderingContext2D;
   private videoReady: boolean[] = new Array(CHARACTERS.length).fill(false);
+  private lastPaintedTimes: number[] = new Array(CHARACTERS.length).fill(-1);
 
   private videoMesh!: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private videoUniforms!: Record<string, THREE.IUniform>;
@@ -459,7 +460,7 @@ export class CinemaScrollStage {
     const h = this.stagingCanvas.height;
     this.stagingCtx.drawImage(video, 0, 0, w, h);
 
-    // Probe 9 points spread across the frame so dark center subjects (like Ghost's black goggles at t=0) still pass
+    // Probe 9 points spread across the frame so uninitialized/black seek frames never overwrite the canvas
     let brightSum = 0;
     for (const fy of [0.22, 0.5, 0.78]) {
       for (const fx of [0.22, 0.5, 0.78]) {
@@ -467,10 +468,11 @@ export class CinemaScrollStage {
         brightSum += px[0] + px[1] + px[2] + px[4] + px[5] + px[6];
       }
     }
-    if (brightSum < 12) return;
+    if (brightSum < 180) return;
 
     ctx.drawImage(this.stagingCanvas, 0, 0);
     tex.needsUpdate = true;
+    this.lastPaintedTimes[idx] = video.currentTime;
   }
 
   private async ensureVideoBlobLoaded(idx: number): Promise<void> {
@@ -528,10 +530,22 @@ export class CinemaScrollStage {
       const markReady = () => {
         if (!this.videoReady[idx]) {
           this.videoReady[idx] = true;
-          if (video.currentTime < 0.005) {
-            video.currentTime = 0.01;
-          }
-          this.paintVideoToCanvas(idx);
+          // Prime Chromium's hardware video decoder so rapid scroll seeks never emit black frames
+          void video
+            .play()
+            .then(() => {
+              video.pause();
+              if (video.currentTime < 0.005) {
+                video.currentTime = 0.01;
+              }
+              this.paintVideoToCanvas(idx);
+            })
+            .catch(() => {
+              if (video.currentTime < 0.005) {
+                video.currentTime = 0.01;
+              }
+              this.paintVideoToCanvas(idx);
+            });
           this.reportProgress();
         }
       };
@@ -1046,15 +1060,18 @@ export class CinemaScrollStage {
     if (activeVideo && activeVideo.readyState >= 2) {
       if (!activeVideo.seeking && Math.abs(activeVideo.currentTime - desiredTime) > 0.005) {
         activeVideo.currentTime = desiredTime;
-      } else if (!activeVideo.seeking && Math.abs(this.targetScroll - this.smoothScroll) > 0.0008) {
+      } else if (
+        !activeVideo.seeking &&
+        Math.abs(activeVideo.currentTime - (this.lastPaintedTimes[this.activeCharIndex] ?? -1)) > 0.002
+      ) {
         this.paintVideoToCanvas(this.activeCharIndex);
       }
     }
 
     // 1:1 Size-Matched Handoff + Hero Zoom-In:
-    // 1. Video completes on vid_end controller (~0.83) -> switches onto bg.png + 3D controller at the EXACT same video controller size/position (0.825 -> 0.85)
-    // 2. Smoothly zooms forward from video-matched scale (~0.87) up to full 100% hero command deck scale (0.845 -> 0.93)
-    const bgBlend = THREE.MathUtils.smoothstep(this.smoothScroll, 0.822, 0.852);
+    // Keep video visible if DualSense GLB hasn't finished loading so screen never goes black
+    const glbReady = this.dualsenseMeshes.length > 0;
+    const bgBlend = glbReady ? THREE.MathUtils.smoothstep(this.smoothScroll, 0.822, 0.852) : 0;
     const zoomRaw = THREE.MathUtils.smoothstep(this.smoothScroll, 0.842, 0.93);
     const zoomT = 1 - Math.pow(1 - zoomRaw, 3);
 

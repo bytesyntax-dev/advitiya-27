@@ -122,13 +122,13 @@ export const CAPage: React.FC<CAPageProps> = ({ onBack }) => {
           transform: 'translate(-50%, -50%)',
           width: 'max(100vw, 177.78vh)',
           height: 'max(100vh, 56.25vw)',
-          backgroundImage: "url('/media/pokemon-bg.jpg')",
+          backgroundImage: "url('/media/ca-forest-bg.jpg')",
           backgroundSize: '100% 100%',
           backgroundPosition: 'center',
           backgroundRepeat: 'no-repeat',
         }}
       >
-        {/* Clickable Hotspot Over the Giant Sparkling Pokéball in pokemon2.jpg */}
+        {/* Clickable Hotspot Over the Glowing Energy Orb */}
         <button
           type="button"
           onClick={() => setModalOpen(true)}
@@ -137,10 +137,10 @@ export const CAPage: React.FC<CAPageProps> = ({ onBack }) => {
           aria-label="Click to open Pokédex"
           style={{
             position: 'absolute',
-            left: '29%',
-            top: '49%',
-            width: '20%',
-            height: '37%',
+            left: '26%',
+            top: '51%',
+            width: '21%',
+            height: '36%',
             padding: 0,
             background: hoverBall
               ? 'radial-gradient(circle, rgba(250, 204, 21, 0.22) 0%, transparent 70%)'
@@ -188,14 +188,14 @@ export const CAPage: React.FC<CAPageProps> = ({ onBack }) => {
           </div>
         </button>
 
-        {/* Pikachu Standing on the Grassy Clearing Beside the Pokéball */}
+        {/* Trainer Character Standing on the Grassy Clearing Beside the Energy Orb */}
         <div
           aria-hidden="true"
           style={{
             position: 'absolute',
-            left: '56%',
-            bottom: '12%',
-            width: '13.5%',
+            left: '49%',
+            bottom: '10%',
+            width: '18.5%',
             zIndex: 3,
             pointerEvents: 'none',
           }}
@@ -204,23 +204,23 @@ export const CAPage: React.FC<CAPageProps> = ({ onBack }) => {
             style={{
               position: 'absolute',
               bottom: '1%',
-              left: '16%',
-              right: '24%',
-              height: '9%',
+              left: '18%',
+              right: '20%',
+              height: '8%',
               borderRadius: '999px',
-              background: 'rgba(12, 22, 8, 0.56)',
-              filter: 'blur(6px)',
+              background: 'rgba(10, 22, 6, 0.52)',
+              filter: 'blur(7px)',
             }}
           />
           <img
-            src="/media/pikachu.png"
-            alt="Pikachu"
+            src="/media/ca-companion.png"
+            alt="Forest Companion"
             style={{
               position: 'relative',
               width: '100%',
               height: 'auto',
               display: 'block',
-              filter: 'drop-shadow(0 8px 14px rgba(0, 0, 0, 0.38))',
+              filter: 'drop-shadow(0 8px 14px rgba(0, 0, 0, 0.35))',
             }}
           />
         </div>

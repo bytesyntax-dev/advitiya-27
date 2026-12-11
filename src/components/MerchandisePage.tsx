@@ -452,14 +452,14 @@ export const MerchandisePage: React.FC<MerchandisePageProps> = ({ onBack }) => {
           );
         })}
 
-        {/* Right-Side Valorant Agent Character (Sage Grounded on Floor) */}
+        {/* Right-Side Tactical Operative Character (Grounded on Floor) */}
         <div
           aria-hidden="true"
           style={{
             position: 'absolute',
-            left: '81.6%',
-            bottom: '8%',
-            width: '14.6%',
+            left: '79.5%',
+            bottom: '7%',
+            width: '18.5%',
             zIndex: 4,
             pointerEvents: 'none',
           }}
@@ -477,8 +477,8 @@ export const MerchandisePage: React.FC<MerchandisePageProps> = ({ onBack }) => {
             }}
           />
           <img
-            src="/media/sage-agent.png"
-            alt="Valorant Sage"
+            src="/media/merch-operative.png"
+            alt="Tactical Operative"
             style={{
               position: 'relative',
               width: '100%',
