@@ -23,6 +23,53 @@ const INFO_ITEMS = [
   { title: 'ID Mandatory', icon: '📋', text: 'College ID & valid Govt ID required' },
 ];
 
+const MINECRAFT_PAN_ANCHORS: ReadonlyArray<readonly [angle: number, timeSec: number]> = [
+  [0.0, 0.6],
+  [0.025, 1.5],
+  [0.073, 2.5],
+  [0.115, 3.0],
+  [0.23, 4.0],
+  [0.386, 5.0],
+  [0.484, 5.5],
+  [0.599, 6.0],
+  [0.805, 7.0],
+  [0.976, 8.0],
+  [1.0, 8.6],
+];
+
+function angleToVideoTime(angle: number, duration: number): number {
+  const scale = duration / 10;
+  const clamped = Math.max(0, Math.min(1, angle));
+  for (let i = 1; i < MINECRAFT_PAN_ANCHORS.length; i++) {
+    const [a0, t0] = MINECRAFT_PAN_ANCHORS[i - 1];
+    const [a1, t1] = MINECRAFT_PAN_ANCHORS[i];
+    if (clamped <= a1) {
+      const f = (clamped - a0) / Math.max(0.0001, a1 - a0);
+      return (t0 + (t1 - t0) * f) * scale;
+    }
+  }
+  return MINECRAFT_PAN_ANCHORS[MINECRAFT_PAN_ANCHORS.length - 1][1] * scale;
+}
+
+function videoTimeToAngle(timeSec: number, duration: number): number {
+  const t = timeSec / Math.max(0.05, duration / 10);
+  if (t <= MINECRAFT_PAN_ANCHORS[0][1]) return 0;
+  for (let i = 1; i < MINECRAFT_PAN_ANCHORS.length; i++) {
+    const [a0, t0] = MINECRAFT_PAN_ANCHORS[i - 1];
+    const [a1, t1] = MINECRAFT_PAN_ANCHORS[i];
+    if (t <= t1) {
+      const f = (t - t0) / Math.max(0.0001, t1 - t0);
+      return Math.max(0, Math.min(1, a0 + (a1 - a0) * f));
+    }
+  }
+  return 1;
+}
+
+function easeInOutCubic(t: number): number {
+  const x = Math.max(0, Math.min(1, t));
+  return x * x * (3 - 2 * x);
+}
+
 export const AccommodationPage: React.FC<AccommodationPageProps> = ({ onBack }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -30,7 +77,7 @@ export const AccommodationPage: React.FC<AccommodationPageProps> = ({ onBack }) 
   const [wallSide, setWallSide] = useState<'left' | 'right'>('left');
   const [scrollNorm, setScrollNorm] = useState(0);
   const targetNormRef = useRef(0);
-  const smoothNormRef = useRef(0);
+  const smoothLinearRef = useRef(0);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const [selectedPlan, setSelectedPlan] = useState('02');
@@ -78,22 +125,22 @@ export const AccommodationPage: React.FC<AccommodationPageProps> = ({ onBack }) 
 
     const syncFromVideo = () => {
       if (disposed || !Number.isFinite(video.duration) || video.duration <= 0) return;
-      const maxDur = Math.max(0.05, video.duration - 0.04);
-      setScrollNorm(Math.max(0, Math.min(1, video.currentTime / maxDur)));
+      setScrollNorm(videoTimeToAngle(video.currentTime, video.duration));
     };
 
     const onLoaded = () => {
       if (disposed) return;
       setVideoReady(true);
+      const startSec = angleToVideoTime(targetNormRef.current, video.duration || 10);
       void video
         .play()
         .then(() => {
           video.pause();
-          video.currentTime = 0.01;
+          video.currentTime = startSec;
           syncFromVideo();
         })
         .catch(() => {
-          video.currentTime = 0.01;
+          video.currentTime = startSec;
           syncFromVideo();
         });
     };
@@ -122,20 +169,21 @@ export const AccommodationPage: React.FC<AccommodationPageProps> = ({ onBack }) 
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
 
-      const prev = smoothNormRef.current;
+      const prev = smoothLinearRef.current;
       const target = targetNormRef.current;
       const diff = target - prev;
 
       if (Math.abs(diff) > 0.0005) {
-        const maxStep = dt * 1.25;
+        // Smooth 1.05s eased room rotation locked to the measured Minecraft camera pan curve
+        const maxStep = dt / 1.05;
         const step = Math.abs(diff) <= maxStep ? diff : Math.sign(diff) * maxStep;
-        smoothNormRef.current = Math.max(0, Math.min(1, prev + step));
+        smoothLinearRef.current = Math.max(0, Math.min(1, prev + step));
       }
 
       if (video.readyState >= 2 && Number.isFinite(video.duration) && video.duration > 0) {
-        const maxDur = Math.max(0.05, video.duration - 0.04);
-        const desired = Math.max(0.01, Math.min(maxDur, smoothNormRef.current * maxDur));
-        if (!video.seeking && Math.abs(video.currentTime - desired) > 0.008) {
+        const easedAngle = easeInOutCubic(smoothLinearRef.current);
+        const desired = angleToVideoTime(easedAngle, video.duration);
+        if (!video.seeking && Math.abs(video.currentTime - desired) > 0.006) {
           video.currentTime = desired;
         }
         if (!video.seeking) {
@@ -163,8 +211,8 @@ export const AccommodationPage: React.FC<AccommodationPageProps> = ({ onBack }) 
   };
 
   const activePlanObj = STAY_PLANS.find((p) => p.id === selectedPlan) ?? STAY_PLANS[1];
-  const wall1Alpha = Math.max(0, Math.min(1, 1 - scrollNorm / 0.42));
-  const wall2Alpha = Math.max(0, Math.min(1, (scrollNorm - 0.58) / 0.42));
+  const wall1Alpha = Math.max(0, Math.min(1, 1 - Math.max(0, scrollNorm - 0.06) / 0.36));
+  const wall2Alpha = Math.max(0, Math.min(1, Math.max(0, scrollNorm - 0.58) / 0.36));
 
   return (
     <div
@@ -241,7 +289,7 @@ export const AccommodationPage: React.FC<AccommodationPageProps> = ({ onBack }) 
               position: 'absolute',
               inset: 0,
               opacity: wall1Alpha,
-              transform: `translate3d(${-scrollNorm * 135}%, 0, 0)`,
+              transform: `translate3d(${-scrollNorm * 195}%, 0, 0)`,
               pointerEvents: wall1Alpha > 0.5 ? 'auto' : 'none',
               display: 'flex',
               flexDirection: 'column',
@@ -369,7 +417,7 @@ export const AccommodationPage: React.FC<AccommodationPageProps> = ({ onBack }) 
               position: 'absolute',
               inset: 0,
               opacity: wall2Alpha,
-              transform: `translate3d(${(1 - scrollNorm) * 135}%, 0, 0)`,
+              transform: `translate3d(${(1 - scrollNorm) * 195}%, 0, 0)`,
               pointerEvents: wall2Alpha > 0.5 ? 'auto' : 'none',
               display: 'flex',
               flexDirection: 'column',

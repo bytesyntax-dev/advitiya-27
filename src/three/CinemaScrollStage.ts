@@ -204,6 +204,7 @@ export class CinemaScrollStage {
 
   private ambientSparks!: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
   private ambientSparkMat!: THREE.PointsMaterial;
+  private ambientSparkTex: THREE.CanvasTexture | null = null;
   private ambientSparkSeeds: Array<{ x: number; y: number; z: number; speed: number; phase: number }> = [];
 
   constructor(container: HTMLElement, callbacks: StageCallbacks = {}) {
@@ -642,14 +643,14 @@ export class CinemaScrollStage {
   }
 
   private createAmbientSparks(): void {
-    const count = 85;
+    const count = 105;
     const positions = new Float32Array(count * 3);
     this.ambientSparkSeeds = [];
 
     for (let i = 0; i < count; i++) {
       const x = (Math.random() - 0.5) * 9.5;
       const y = (Math.random() - 0.5) * 5.2;
-      const z = 0.5 + Math.random() * 1.4;
+      const z = 0.45 + Math.random() * 1.9;
       this.ambientSparkSeeds.push({
         x,
         y,
@@ -662,14 +663,31 @@ export class CinemaScrollStage {
       positions[i * 3 + 2] = z;
     }
 
+    const dotCanvas = document.createElement('canvas');
+    dotCanvas.width = 64;
+    dotCanvas.height = 64;
+    const dctx = dotCanvas.getContext('2d');
+    if (dctx) {
+      const grad = dctx.createRadialGradient(32, 32, 0, 32, 32, 30);
+      grad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+      grad.addColorStop(0.32, 'rgba(255, 255, 255, 0.85)');
+      grad.addColorStop(0.7, 'rgba(255, 255, 255, 0.22)');
+      grad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+      dctx.fillStyle = grad;
+      dctx.fillRect(0, 0, 64, 64);
+    }
+    this.ambientSparkTex = new THREE.CanvasTexture(dotCanvas);
+    this.ambientSparkTex.colorSpace = THREE.SRGBColorSpace;
+
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
 
     this.ambientSparkMat = new THREE.PointsMaterial({
       color: this.uiAccentColor.clone(),
-      size: 0.030,
+      map: this.ambientSparkTex,
+      size: 0.044,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.62,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -937,24 +955,24 @@ export class CinemaScrollStage {
     this.dialTickMat.color.copy(this.uiAccentColor);
 
     if (this.ambientSparks) {
-      this.ambientSparks.visible = bgBlend > 0.1;
-      if (this.ambientSparks.visible) {
-        const attr = this.ambientSparkMat
-          ? (this.ambientSparks.geometry.getAttribute('position') as THREE.BufferAttribute)
-          : null;
-        if (attr) {
-          for (let i = 0; i < this.ambientSparkSeeds.length; i++) {
-            const s = this.ambientSparkSeeds[i];
-            s.y += s.speed * dt;
-            if (s.y > 2.7) s.y = -2.7;
-            const swayX = Math.sin(elapsed * 0.8 + s.phase) * 0.12 + this.pointerNdc.x * 0.16;
-            const swayY = this.pointerNdc.y * 0.1;
-            attr.setXYZ(i, s.x + swayX, s.y + swayY, s.z);
-          }
-          attr.needsUpdate = true;
+      this.ambientSparks.visible = true;
+      const attr = this.ambientSparkMat
+        ? (this.ambientSparks.geometry.getAttribute('position') as THREE.BufferAttribute)
+        : null;
+      if (attr) {
+        for (let i = 0; i < this.ambientSparkSeeds.length; i++) {
+          const s = this.ambientSparkSeeds[i];
+          const depthFactor = 0.65 + s.z * 0.35;
+          s.y += s.speed * depthFactor * dt;
+          if (s.y > 2.7) s.y = -2.7;
+          const swayX =
+            (Math.sin(elapsed * 0.8 + s.phase) * 0.12 + this.pointerNdc.x * 0.18) * depthFactor;
+          const swayY = this.pointerNdc.y * 0.11 * depthFactor;
+          attr.setXYZ(i, s.x + swayX, s.y + swayY, s.z);
         }
-        this.ambientSparkMat.color.copy(this.uiAccentColor);
+        attr.needsUpdate = true;
       }
+      this.ambientSparkMat.color.copy(this.uiAccentColor);
     }
 
     const parallaxGain = 1 - zoomT * 0.85;
@@ -1026,6 +1044,7 @@ export class CinemaScrollStage {
     if (this.videoBlobUrl) URL.revokeObjectURL(this.videoBlobUrl);
     if (this.videoTex) this.videoTex.dispose();
     if (this.depthTextTex) this.depthTextTex.dispose();
+    if (this.ambientSparkTex) this.ambientSparkTex.dispose();
 
     this.scene.traverse((obj) => {
       if ((obj as THREE.Mesh).geometry) {
