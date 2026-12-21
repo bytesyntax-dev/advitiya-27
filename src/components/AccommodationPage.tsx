@@ -603,7 +603,7 @@ export const AccommodationPage: React.FC<AccommodationPageProps> = ({ onBack }) 
             color: '#facc15',
           }}
         >
-          LOADING MINECRAFT ACCOMMODATION ROOM...
+          LOADING ACCOMMODATION ROOM...
         </div>
       ) : null}
 
